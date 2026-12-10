@@ -1,6 +1,9 @@
 # Corkboard
 
-A small website of original word puzzles. The first game is **Common Thread**: sort sixteen words into four hidden groups of four.
+A small website of original word puzzles:
+
+- **Common Thread**: sort sixteen words into four hidden groups of four.
+- **Knot**: twelve cards hide four groups of four joined in a loop, so four cards belong to two groups.
 
 It is a static site: plain HTML, CSS and JavaScript with no build step, so any static host can serve it.
 
@@ -8,9 +11,12 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The site: header, home page, about section, footer and the page switching (`#about`, `#common-thread`, `#common-thread-7`). |
+| `index.html` | The site: header, home page, about section, footer and the page switching (`#about`, `#common-thread`, `#common-thread-7`, `#knot`, `#knot-3`). |
 | `games/common-thread.js` | The Common Thread game and its 20 puzzles. |
 | `games/common-thread.css` | Styles for Common Thread. |
+| `games/knot.js` | The Knot game and its 10 puzzles. |
+| `games/knot.css` | Styles for Knot. |
+| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/common_thread_check.py games/common-thread.js` checks Common Thread's wordplay groups. |
 | `favicon.svg`, `apple-touch-icon.png` | Browser tab and home-screen icons. |
 | `social.png` | Preview image shown when the link is shared. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
