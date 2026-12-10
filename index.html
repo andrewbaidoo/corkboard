@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Corkboard Word Games</title>
-<meta name="claude:search" content="Corkboard is a small website of original word puzzle games, styled as a corkboard with index cards, pushpins and red string. Common Thread asks you to sort sixteen words into four hidden groups of four; Knot hides four groups in twelve cards joined in a loop, so four cards belong to two groups. Both have saved progress and shareable results, with more games pinned up as coming soon. A daily word puzzle site in the spirit of connections-style games.">
-<meta name="description" content="Original word puzzles to play in your browser: Common Thread, where sixteen words hide four groups of four, and Knot, where four groups share cards in a loop.">
+<meta name="claude:search" content="Corkboard is a small website of original word puzzle games, styled as a corkboard with index cards, pushpins and red string. Red Herring asks you to sort sixteen words into four hidden groups of four; Knot hides four groups in twelve cards joined in a loop, so four cards belong to two groups. Both have saved progress and shareable results, with more games pinned up as coming soon. A daily word puzzle site in the spirit of connections-style games.">
+<meta name="description" content="Original word puzzles to play in your browser: Red Herring, where sixteen words hide four groups of four, and Knot, where four groups share cards in a loop.">
 <meta name="theme-color" content="#6a4427">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Corkboard">
 <meta property="og:title" content="Corkboard Word Games">
-<meta property="og:description" content="Original word puzzles to play in your browser: Common Thread and Knot.">
+<meta property="og:description" content="Original word puzzles to play in your browser: Red Herring and Knot.">
 <meta property="og:image" content="social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="games/common-thread.css">
+<link rel="stylesheet" href="games/red-herring.css">
 <link rel="stylesheet" href="games/knot.css">
 <style>
 /* VOICE   a small website of word games: warm, playful, tidy
@@ -132,7 +132,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
         <p>Original word puzzles to solve in your browser. No sign-up, and your progress stays on this device.</p>
       </div>
       <div class="shelf">
-        <article class="poster" data-game="common-thread" aria-labelledby="ctName">
+        <article class="poster" data-game="red-herring" aria-labelledby="rhName">
           <i class="tack tl" aria-hidden="true"></i><i class="tack tr" aria-hidden="true"></i>
           <div class="mini" aria-hidden="true">
             <div class="mband l1"><svg class="thread" viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M0 3Q50 13 100 3"/></svg><i class="tk"></i><i class="tk r"></i><b>Garden birds</b><span>Robin, wren, finch, crow</span></div>
@@ -141,11 +141,11 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
             <span class="mcard">Venus</span><span class="mcard">Daisy</span><span class="mcard on">Lily</span><span class="mcard">Mercury</span>
           </div>
           <div class="pitch">
-            <h2 id="ctName">Common Thread</h2>
+            <h2 id="rhName">Red Herring</h2>
             <p>Sixteen words hide four groups of four. Spot each link, dodge the red herrings, and pin down every group before your four pins run out.</p>
             <ul class="facts"><li><b>20</b> cases</li><li><b>4</b> mistakes allowed</li><li><b>1</b> solution each</li></ul>
             <div class="progress"><div class="squares" data-sq aria-hidden="true"></div><p data-prog>No cases tried yet.</p></div>
-            <a class="btn go" data-play href="#common-thread-1">Play case 1</a>
+            <a class="btn go" data-play href="#red-herring-1">Play case 1</a>
           </div>
         </article>
         <article class="poster" data-game="knot" aria-labelledby="knName">
@@ -257,7 +257,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
   <section class="band cta" aria-label="Start playing">
     <div class="inner">
       <p>Ready for a puzzle?</p>
-      <div class="row"><a class="btn go" href="#knot">Play Knot</a><a class="btn" href="#common-thread">Play Common Thread</a></div>
+      <div class="row"><a class="btn go" href="#knot">Play Knot</a><a class="btn" href="#red-herring">Play Red Herring</a></div>
     </div>
   </section>
 </main>
@@ -275,26 +275,28 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
 <footer class="foot">
   <div class="foot-in">
     <a class="brand" href="#">Corkboard</a>
-    <nav aria-label="Footer"><a href="#">Games</a><a href="#common-thread">Common Thread</a><a href="#knot">Knot</a><a href="#about">About</a></nav>
+    <nav aria-label="Footer"><a href="#">Games</a><a href="#red-herring">Red Herring</a><a href="#knot">Knot</a><a href="#about">About</a></nav>
     <p>Progress is saved in this browser only. © <span id="yr">2026</span> Corkboard</p>
   </div>
 </footer>
 
-<script src="games/common-thread.js"></script>
+<script src="games/red-herring.js"></script>
 <script src="games/knot.js"></script>
 <script>
 {
 const site = window.Corkboard = window.Corkboard || {};
 site.games = site.games || {};
-const GAMES = ['common-thread', 'knot'];
-const KEYS = {'common-thread': 'common-thread-v1', knot: 'knot-v1'};
-const UNIT = {'common-thread': ['case', 'cases'], knot: ['knot', 'knots']};
+const GAMES = ['red-herring', 'knot'];
+const OLD = {'common-thread': 'red-herring'}; // Red Herring was called Common Thread until December 2026; old links still work
+const KEYS = {'red-herring': 'red-herring-v1', knot: 'knot-v1'};
+const UNIT = {'red-herring': ['case', 'cases'], knot: ['knot', 'knots']};
 const $ = s => document.querySelector(s);
 const homeV = $('#home'), gameV = $('#game'), stage = $('#stage');
 let ctl = null, ctlId = null, hot = {};
 
 function parse() {
-  const h = location.hash.slice(1);
+  let h = location.hash.slice(1);
+  for (const [old, id] of Object.entries(OLD)) if (h === old || h.startsWith(old + '-')) h = id + h.slice(old.length);
   for (const id of GAMES) {
     if (h === id) return {view: 'game', id, n: null};
     const rest = h.startsWith(id + '-') ? h.slice(id.length + 1) : '';
@@ -388,6 +390,7 @@ $('#yr').textContent = String(new Date().getFullYear());
 window.claude?.hot?.snapshot?.(() => (ctl ? {...hot, [ctlId]: ctl.state()} : hot));
 function start(data) {
   hot = data && typeof data === 'object' ? data : {};
+  for (const [old, id] of Object.entries(OLD)) if (hot[old] && !hot[id]) { hot[id] = hot[old]; delete hot[old]; }
   route();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

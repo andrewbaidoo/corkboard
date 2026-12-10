@@ -1,4 +1,4 @@
-"""Sanity checks on the puzzle data embedded in the game page."""
+"""Sanity checks on Red Herring's puzzle data: python3 tools/red_herring_check.py games/red-herring.js"""
 import re
 import sys
 from collections import Counter

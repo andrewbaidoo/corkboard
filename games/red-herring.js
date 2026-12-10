@@ -1,4 +1,4 @@
-/* Common Thread: sort sixteen words into four groups of four.
+/* Red Herring: sort sixteen words into four groups of four.
    Registers itself on window.Corkboard.games; the site calls mount(root, opts) and gets back {go, state, destroy}. */
 (() => {
 'use strict';
@@ -26,7 +26,9 @@ const P = [
 ].map(p => p.map(([n, w]) => [n, w.split(' ')]));
 
 const EMO = ['🟨', '🟦', '🟧', '🟪'];
-const KEY = 'common-thread-v1';
+const KEY = 'red-herring-v1';
+// Red Herring was called Common Thread until December 2026: carry over progress saved under the old key.
+try { const old = localStorage.getItem('common-thread-v1'); if (old !== null && localStorage.getItem(KEY) === null) localStorage.setItem(KEY, old); } catch (e) {}
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gOf = (i, w) => P[i].findIndex(gr => gr[1].includes(w));
 const rng = seed => { let s = seed % 2147483647 || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
@@ -53,75 +55,75 @@ function readStore(saved) {
 }
 
 const TEMPLATE = `
-<div class="ct">
-  <div class="ct-wrap">
-    <header class="ct-top">
-      <div class="ct-tape"><h1>Common Thread</h1></div>
-      <nav class="ct-nav" aria-label="Cases">
-        <button class="ct-chip" data-act="prev" type="button" aria-label="Previous case">‹</button>
-        <button class="ct-chip" data-act="files" type="button">No. 1 ▾</button>
-        <button class="ct-chip" data-act="next" type="button" aria-label="Next case">›</button>
+<div class="rh">
+  <div class="rh-wrap">
+    <header class="rh-top">
+      <div class="rh-tape"><h1>Red Herring</h1></div>
+      <nav class="rh-nav" aria-label="Cases">
+        <button class="rh-chip" data-act="prev" type="button" aria-label="Previous case">‹</button>
+        <button class="rh-chip" data-act="files" type="button">No. 1 ▾</button>
+        <button class="rh-chip" data-act="next" type="button" aria-label="Next case">›</button>
       </nav>
-      <button class="ct-chip ct-help" data-act="help" type="button" aria-label="How to play">?</button>
+      <button class="rh-chip rh-help" data-act="help" type="button" aria-label="How to play">?</button>
     </header>
-    <p class="ct-lede">Find four groups of four with a common thread.</p>
-    <div class="ct-stage">
-      <div class="ct-toast" data-ref="toast" role="status" aria-live="polite"></div>
-      <div class="ct-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
+    <p class="rh-lede">Find four groups of four with a common thread.</p>
+    <div class="rh-stage">
+      <div class="rh-toast" data-ref="toast" role="status" aria-live="polite"></div>
+      <div class="rh-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
     </div>
-    <div class="ct-mist">Mistakes remaining <span class="ct-sr" data-ref="mleft">4</span><span class="ct-pins" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
-    <div class="ct-ctrl" data-ref="play">
-      <button class="ct-btn" data-act="shuffle" type="button">Shuffle</button>
-      <button class="ct-btn" data-act="deselect" type="button" disabled>Deselect all</button>
-      <button class="ct-btn ct-go" data-act="submit" type="button" disabled>Submit</button>
+    <div class="rh-mist">Mistakes remaining <span class="rh-sr" data-ref="mleft">4</span><span class="rh-pins" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+    <div class="rh-ctrl" data-ref="play">
+      <button class="rh-btn" data-act="shuffle" type="button">Shuffle</button>
+      <button class="rh-btn" data-act="deselect" type="button" disabled>Deselect all</button>
+      <button class="rh-btn rh-go" data-act="submit" type="button" disabled>Submit</button>
     </div>
-    <div class="ct-ctrl" data-ref="after" hidden>
-      <button class="ct-btn ct-go" data-act="result" type="button">See result</button>
-      <button class="ct-btn" data-act="again" type="button">Play again</button>
-      <button class="ct-btn" data-act="next" type="button">Next case</button>
+    <div class="rh-ctrl" data-ref="after" hidden>
+      <button class="rh-btn rh-go" data-act="result" type="button">See result</button>
+      <button class="rh-btn" data-act="again" type="button">Play again</button>
+      <button class="rh-btn" data-act="next" type="button">Next case</button>
     </div>
   </div>
 
-  <dialog class="ct-dialog" data-ref="how" aria-labelledby="ct-howT">
-    <div class="ct-sheet">
-      <button class="ct-x" data-act="close" type="button" aria-label="Close">×</button>
-      <h2 id="ct-howT">How to play</h2>
+  <dialog class="rh-dialog" data-ref="how" aria-labelledby="rh-howT">
+    <div class="rh-sheet">
+      <button class="rh-x" data-act="close" type="button" aria-label="Close">×</button>
+      <h2 id="rh-howT">How to play</h2>
       <p>Sort the sixteen cards into four groups of four that share something.</p>
       <ul>
         <li>Tap four cards, then press <b>Submit</b>. A right guess ties that group together with red string.</li>
         <li>You have four pins, and each wrong guess costs one. <b>One away</b> means three of your four belong together.</li>
         <li>Links can be plain, like garden birds, or sly: hidden words, sound-alikes, anagrams, words that go before another word. Some cards seem to fit two groups, but every puzzle has exactly one solution.</li>
       </ul>
-      <div class="ct-ex ct-l1"><b>Garden birds</b><span>Robin, wren, finch, crow</span></div>
-      <div class="ct-ex ct-l4"><b>___cake</b><span>Pan, cheese, fish, sponge</span></div>
-      <div class="ct-scale" aria-hidden="true"><i class="ct-l1"></i><i class="ct-l2"></i><i class="ct-l3"></i><i class="ct-l4"></i></div>
-      <div class="ct-scale-t"><span>Straightforward</span><span>Devious</span></div>
-      <p class="ct-small">Twenty cases to crack. Progress is saved in this browser.</p>
+      <div class="rh-ex rh-l1"><b>Garden birds</b><span>Robin, wren, finch, crow</span></div>
+      <div class="rh-ex rh-l4"><b>___cake</b><span>Pan, cheese, fish, sponge</span></div>
+      <div class="rh-scale" aria-hidden="true"><i class="rh-l1"></i><i class="rh-l2"></i><i class="rh-l3"></i><i class="rh-l4"></i></div>
+      <div class="rh-scale-t"><span>Straightforward</span><span>Devious</span></div>
+      <p class="rh-small">Twenty cases to crack. Progress is saved in this browser.</p>
     </div>
   </dialog>
 
-  <dialog class="ct-dialog" data-ref="result" aria-labelledby="ct-rT">
-    <div class="ct-sheet">
-      <button class="ct-x" data-act="close" type="button" aria-label="Close">×</button>
-      <h2 id="ct-rT" data-ref="rTitle">Case closed</h2>
+  <dialog class="rh-dialog" data-ref="result" aria-labelledby="rh-rT">
+    <div class="rh-sheet">
+      <button class="rh-x" data-act="close" type="button" aria-label="Close">×</button>
+      <h2 id="rh-rT" data-ref="rTitle">Case closed</h2>
       <p data-ref="rText"></p>
-      <div class="ct-rows" data-ref="rows" role="img" aria-label="Your guesses, one row per guess"></div>
-      <div class="ct-ctrl">
-        <button class="ct-btn ct-go" data-act="copy" type="button">Copy result</button>
-        <button class="ct-btn" data-act="next-close" type="button">Next case</button>
+      <div class="rh-rows" data-ref="rows" role="img" aria-label="Your guesses, one row per guess"></div>
+      <div class="rh-ctrl">
+        <button class="rh-btn rh-go" data-act="copy" type="button">Copy result</button>
+        <button class="rh-btn" data-act="next-close" type="button">Next case</button>
       </div>
-      <textarea class="ct-copybox" data-ref="copyBox" rows="6" readonly hidden aria-label="Result to copy"></textarea>
-      <p class="ct-again"><button class="ct-link" data-act="again-close" type="button">Play this case again</button></p>
+      <textarea class="rh-copybox" data-ref="copyBox" rows="6" readonly hidden aria-label="Result to copy"></textarea>
+      <p class="rh-again"><button class="rh-link" data-act="again-close" type="button">Play this case again</button></p>
     </div>
   </dialog>
 
-  <dialog class="ct-dialog" data-ref="files" aria-labelledby="ct-fT">
-    <div class="ct-sheet">
-      <button class="ct-x" data-act="close" type="button" aria-label="Close">×</button>
-      <h2 id="ct-fT">Case files</h2>
+  <dialog class="rh-dialog" data-ref="files" aria-labelledby="rh-fT">
+    <div class="rh-sheet">
+      <button class="rh-x" data-act="close" type="button" aria-label="Close">×</button>
+      <h2 id="rh-fT">Case files</h2>
       <p data-ref="tally"></p>
-      <div class="ct-files" data-ref="fileGrid"></div>
-      <p class="ct-key"><span>✓ solved</span><span>✗ unsolved</span><span>• in progress</span></p>
+      <div class="rh-files" data-ref="fileGrid"></div>
+      <p class="rh-key"><span>✓ solved</span><span>✗ unsolved</span><span>• in progress</span></p>
     </div>
   </dialog>
 </div>`;
@@ -129,7 +131,7 @@ const TEMPLATE = `
 function mount(root, opts = {}) {
   root.innerHTML = TEMPLATE;
   const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
-  const board = ref('board'), toastEl = ref('toast'), pins = [...root.querySelectorAll('.ct-pins i')];
+  const board = ref('board'), toastEl = ref('toast'), pins = [...root.querySelectorAll('.rh-pins i')];
   const howD = ref('how'), resD = ref('result'), filesD = ref('files');
   const ctx = document.createElement('canvas').getContext('2d');
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
@@ -144,7 +146,7 @@ function mount(root, opts = {}) {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 
   function fit() {
-    const cards = board.querySelectorAll('.ct-card');
+    const cards = board.querySelectorAll('.rh-card');
     if (!cards.length) return;
     const cs = getComputedStyle(cards[0]), base = parseFloat(cs.fontSize), room = cards[0].clientWidth - 10;
     if (!(room > 0)) return;
@@ -157,17 +159,17 @@ function mount(root, opts = {}) {
   }
   function bandHTML(k, isNew) {
     const [name, words] = P[cur][k];
-    return `<div class="ct-band ct-l${k + 1}${isNew ? ' ct-fresh' : ''}" role="group" aria-label="${name}: ${words.join(', ')}"><svg class="ct-thread" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3Q50 13 100 3"/></svg><i class="ct-tack" aria-hidden="true"></i><i class="ct-tack ct-r" aria-hidden="true"></i><b>${name}</b><span>${words.join(', ')}</span></div>`;
+    return `<div class="rh-band rh-l${k + 1}${isNew ? ' rh-fresh' : ''}" role="group" aria-label="${name}: ${words.join(', ')}"><svg class="rh-thread" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3Q50 13 100 3"/></svg><i class="rh-tack" aria-hidden="true"></i><i class="rh-tack rh-r" aria-hidden="true"></i><b>${name}</b><span>${words.join(', ')}</span></div>`;
   }
   function render(newBand = -1) {
     board.innerHTML = g.solved.map(k => bandHTML(k, k === newBand)).join('') +
-      g.order.map(w => `<button type="button" class="ct-card" data-w="${w}" aria-pressed="${sel.includes(w)}"><span>${w}</span></button>`).join('');
+      g.order.map(w => `<button type="button" class="rh-card" data-w="${w}" aria-pressed="${sel.includes(w)}"><span>${w}</span></button>`).join('');
     fit();
     meta();
   }
   function meta() {
     const done = g.status !== 'play', left = 4 - g.mistakes;
-    pins.forEach((p, k) => p.classList.toggle('ct-gone', k >= left));
+    pins.forEach((p, k) => p.classList.toggle('rh-gone', k >= left));
     ref('mleft').textContent = String(left);
     ref('play').hidden = done;
     ref('after').hidden = !done;
@@ -180,10 +182,10 @@ function mount(root, opts = {}) {
   }
   function flip(change) {
     const before = new Map();
-    board.querySelectorAll('.ct-card').forEach(el => before.set(el.dataset.w, el.getBoundingClientRect()));
+    board.querySelectorAll('.rh-card').forEach(el => before.set(el.dataset.w, el.getBoundingClientRect()));
     change();
     if (reduced()) return;
-    board.querySelectorAll('.ct-card').forEach(el => {
+    board.querySelectorAll('.rh-card').forEach(el => {
       const b = before.get(el.dataset.w);
       if (!b) return;
       const a = el.getBoundingClientRect(), dx = b.left - a.left, dy = b.top - a.top;
@@ -198,9 +200,9 @@ function mount(root, opts = {}) {
   }
   function toast(m, ms = 1500) {
     toastEl.textContent = m;
-    toastEl.classList.add('ct-show');
+    toastEl.classList.add('rh-show');
     clearTimeout(tt);
-    tt = setTimeout(() => toastEl.classList.remove('ct-show'), ms);
+    tt = setTimeout(() => toastEl.classList.remove('rh-show'), ms);
   }
 
   async function solve(k) {
@@ -221,11 +223,11 @@ function mount(root, opts = {}) {
     if (g.wrong.includes(key)) { toast('Already guessed!'); return; }
     busy = true;
     meta();
-    const els = [...board.querySelectorAll('.ct-card')].filter(el => sel.includes(el.dataset.w));
-    els.forEach((el, k) => setTimeout(() => el.classList.add('ct-hop'), reduced() ? 0 : k * 90));
+    const els = [...board.querySelectorAll('.rh-card')].filter(el => sel.includes(el.dataset.w));
+    els.forEach((el, k) => setTimeout(() => el.classList.add('rh-hop'), reduced() ? 0 : k * 90));
     await wait(els.length * 90 + 300);
     if (!alive) return;
-    els.forEach(el => el.classList.remove('ct-hop'));
+    els.forEach(el => el.classList.remove('rh-hop'));
     const gs = sel.map(w => gOf(cur, w));
     g.guesses.push(gs);
     const top = Math.max(...[0, 1, 2, 3].map(k => gs.filter(x => x === k).length));
@@ -245,16 +247,16 @@ function mount(root, opts = {}) {
     } else {
       g.wrong.push(key);
       g.mistakes++;
-      els.forEach(el => el.classList.add('ct-shake'));
+      els.forEach(el => el.classList.add('rh-shake'));
       if (top === 3) toast('One away…');
       await wait(400);
       if (!alive) return;
-      els.forEach(el => el.classList.remove('ct-shake'));
+      els.forEach(el => el.classList.remove('rh-shake'));
       if (g.mistakes >= 4) {
         g.status = 'lost';
         sel = [];
         save();
-        board.querySelectorAll('.ct-card').forEach(c => c.setAttribute('aria-pressed', 'false'));
+        board.querySelectorAll('.rh-card').forEach(c => c.setAttribute('aria-pressed', 'false'));
         meta();
         await wait(600);
         for (const k of [0, 1, 2, 3].filter(k => !g.solved.includes(k))) {
@@ -283,7 +285,7 @@ function mount(root, opts = {}) {
     ref('rText').textContent = won
       ? (m ? `Case ${cur + 1} solved with ${m} mistake${m > 1 ? 's' : ''}.` : `Case ${cur + 1} solved without a single mistake.`)
       : `Case ${cur + 1} got away this time. The full solution is on the board.`;
-    ref('rows').innerHTML = g.guesses.map(r => `<div>${r.map(x => `<i class="ct-l${x + 1}"></i>`).join('')}</div>`).join('');
+    ref('rows').innerHTML = g.guesses.map(r => `<div>${r.map(x => `<i class="rh-l${x + 1}"></i>`).join('')}</div>`).join('');
     act('copy').textContent = 'Copy result';
     ref('copyBox').hidden = true;
     show(resD);
@@ -296,7 +298,7 @@ function mount(root, opts = {}) {
       if (st === 'won') solved++;
       const mark = {won: '✓', lost: '✗', prog: '•', new: ''}[st];
       const label = {won: 'solved', lost: 'unsolved', prog: 'in progress', new: 'not started'}[st];
-      return `<button type="button" class="ct-file ${st}${i === cur ? ' cur' : ''}" data-i="${i}" aria-label="Case ${i + 1}, ${label}"><span>${i + 1}</span><small aria-hidden="true">${mark}</small></button>`;
+      return `<button type="button" class="rh-file ${st}${i === cur ? ' cur' : ''}" data-i="${i}" aria-label="Case ${i + 1}, ${label}"><span>${i + 1}</span><small aria-hidden="true">${mark}</small></button>`;
     }).join('');
     ref('tally').textContent = `${solved} of ${P.length} cases solved.`;
     show(filesD);
@@ -329,7 +331,7 @@ function mount(root, opts = {}) {
     meta();
   }
   async function copy(btn) {
-    const text = `Common Thread · Case ${cur + 1}\n` + g.guesses.map(r => r.map(x => EMO[x]).join('')).join('\n');
+    const text = `Red Herring · Case ${cur + 1}\n` + g.guesses.map(r => r.map(x => EMO[x]).join('')).join('\n');
     const box = ref('copyBox');
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
@@ -346,9 +348,9 @@ function mount(root, opts = {}) {
   function onClick(e) {
     const t = e.target, dlg = t.closest('dialog');
     if (dlg && t === dlg) { dlg.close(); return; }
-    const card = t.closest('.ct-card');
+    const card = t.closest('.rh-card');
     if (card) { pick(card); return; }
-    const file = t.closest('.ct-file');
+    const file = t.closest('.rh-file');
     if (file) { filesD.close(); go(+file.dataset.i); return; }
     const a = t.closest('[data-act]');
     if (!a) return;
@@ -362,7 +364,7 @@ function mount(root, opts = {}) {
         if (!busy && g.status === 'play') { flip(() => { shuffle(g.order); render(); }); save(); }
         break;
       case 'deselect':
-        if (!busy) { sel = []; board.querySelectorAll('.ct-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
+        if (!busy) { sel = []; board.querySelectorAll('.rh-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
         break;
       case 'result': if (!busy) openResult(); break;
       case 'again': replay(); break;
@@ -398,5 +400,5 @@ function mount(root, opts = {}) {
 
 const site = window.Corkboard = window.Corkboard || {};
 site.games = site.games || {};
-site.games['common-thread'] = {title: 'Common Thread', cases: P.length, key: KEY, mount};
+site.games['red-herring'] = {title: 'Red Herring', cases: P.length, key: KEY, mount};
 })();
