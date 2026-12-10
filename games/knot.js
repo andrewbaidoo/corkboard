@@ -1,0 +1,426 @@
+/* Knot: twelve cards, four groups of four joined in a loop, so four cards belong to two groups.
+   Registers itself on window.Corkboard.games; the site calls mount(root, opts) and gets back {go, state, destroy}.
+   Each puzzle lists its groups in loop order: group 1 shares a card with group 2, 2 with 3, 3 with 4, 4 with 1. */
+(() => {
+'use strict';
+const P = [
+  [['Birds','EAGLE CANARY WREN HERON'],['Golf terms','EAGLE IRON PUTT BOGEY'],['Metals','IRON COPPER ZINC TIN'],['Colours','COPPER CANARY MAUVE CRIMSON']],
+  [['Card suits','SPADE CLUB HEART DIAMOND'],['Garden tools','SPADE FORK RAKE HOE'],['Kitchen utensils','FORK CLEAVER LADLE WHISK'],['Weapons','CLEAVER CLUB SWORD SPEAR']],
+  [['Trees','PALM CHESTNUT OAK BIRCH'],['Parts of a hand','PALM NAIL KNUCKLE THUMB'],['Fasteners','NAIL BUTTON SCREW RIVET'],['Mushrooms','BUTTON CHESTNUT OYSTER SHIITAKE']],
+  [['In a theatre','PIT BOX STALLS WINGS'],['Fruit parts','PIT STONE PEEL CORE'],['Weights','STONE POUND OUNCE GRAM'],['Hit','POUND BOX THUMP WALLOP']],
+  [['Chess pieces','BISHOP ROOK PAWN KNIGHT'],['Clergy','BISHOP MINISTER VICAR DEACON'],['Politics','MINISTER HAWK WHIP SPEAKER'],['Birds','HAWK ROOK FINCH STARLING']],
+  [['Fish','CARP SOLE MACKEREL SARDINE'],['Complain','CARP BEEF MOAN GRUMBLE'],['Meats','BEEF TONGUE PORK VEAL'],['Shoe parts','TONGUE SOLE LACE EYELET']],
+  [['Clock parts','HAND FACE DIAL PENDULUM'],['Card game terms','HAND SUIT TRICK DEAL'],['Formal wear','SUIT TAILS WAISTCOAT CUMMERBUND'],['On a coin','TAILS FACE HEADS EDGE']],
+  [['Fish','PIKE SALMON TUNA HADDOCK'],['Weapons','PIKE MACE SABRE DAGGER'],['Spices','MACE SAFFRON CUMIN CARDAMOM'],['Colours','SAFFRON SALMON MAGENTA INDIGO']],
+  [['Puddings','FOOL COBBLER TRIFLE MOUSSE'],['Idiots','FOOL GOOSE DUNCE CHUMP'],['Birds','GOOSE WEAVER SPARROW PELICAN'],['Old trades','WEAVER COBBLER COOPER TANNER']],
+  [['___ball','SNOW FOOT BASKET MEAT'],['___print','FOOT THUMB NEWS PAW'],['___nail','THUMB TOE HANG HOB'],['___cap','TOE SNOW KNEE NIGHT']]
+].map(p => p.map(([n, w]) => [n, w.split(' ')]));
+
+const EMO = ['🟨', '🟦', '🟧', '🟪'], KNOT = '🪢';
+const KEY = 'knot-v1';
+const BADGE = '<svg class="kn-badge" viewBox="0 0 28 14" aria-hidden="true"><path d="M2 7c5-8 9-8 12 0s7 8 12 0"/><circle cx="14" cy="7" r="2.6"/></svg>';
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const groupsOf = i => P[i].map(g => g[1]);
+const totals = i => { const t = {}; groupsOf(i).forEach(g => g.forEach(w => { t[w] = (t[w] || 0) + 1; })); return t; };
+const rng = seed => { let s = seed % 2147483647 || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
+const shuffle = (a, r = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+function fresh(i, random) {
+  const gs = groupsOf(i), words = Object.keys(totals(i));
+  let order, n = 0;
+  do { order = shuffle(words.slice(), random ? Math.random : rng(104729 * (i + 1) + n)); n++; }
+  while (n < 40 && [0, 1, 2].some(r => gs.some(g => g.every(w => order.slice(r * 4, r * 4 + 4).includes(w)))));
+  return {order, found: [], mistakes: 0, guesses: [], wrong: [], status: 'play'};
+}
+function valid(x, i) {
+  if (!x || !Array.isArray(x.order) || !Array.isArray(x.found) || !Array.isArray(x.guesses) || !Array.isArray(x.wrong)) return false;
+  if (!Number.isInteger(x.mistakes) || !['play', 'won', 'lost'].includes(x.status)) return false;
+  if (x.found.some(k => !(k >= 0 && k < 4)) || new Set(x.found).size !== x.found.length) return false;
+  const gs = groupsOf(i), t = totals(i);
+  const expect = Object.keys(t).filter(w => x.found.filter(k => gs[k].includes(w)).length < t[w]).sort().join('|');
+  return x.order.slice().sort().join('|') === expect;
+}
+function readStore(saved) {
+  let s = saved && typeof saved === 'object' && saved.games ? saved : null;
+  if (!s) { try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { s = null; } }
+  if (!s || typeof s !== 'object' || !s.games || typeof s.games !== 'object') return {current: 0, games: {}};
+  return {current: Number.isInteger(s.current) ? s.current : 0, games: s.games};
+}
+
+const EXAMPLE = (() => {
+  const c = (k, name, rest) => `<div class="kn-rc kn-l${k}"><b>${name}</b><span>${rest}</span></div>`;
+  const kc = w => `<div class="kn-rk"><i class="kn-tack" aria-hidden="true"></i>${w}</div>`;
+  return `<div class="kn-ring kn-small" aria-hidden="true"><svg class="kn-loop" viewBox="0 0 100 100" preserveAspectRatio="none"><rect x="16.7" y="16.7" width="66.6" height="66.6"/></svg>${kc('Foot')}${c(1, '___ball', 'snow, basket')}${kc('Fire')}${c(4, '___fall', 'night, rain')}<div class="kn-rmid"></div>${c(2, 'Elements', 'earth, air')}${kc('Land')}${c(3, '___mark', 'book, bench')}${kc('Water')}</div>`;
+})();
+
+const TEMPLATE = `
+<div class="kn">
+  <div class="kn-wrap">
+    <header class="kn-top">
+      <div class="kn-tape"><h1>Knot</h1></div>
+      <nav class="kn-nav" aria-label="Knots">
+        <button class="kn-chip" data-act="prev" type="button" aria-label="Previous knot">‹</button>
+        <button class="kn-chip" data-act="files" type="button">No. 1 ▾</button>
+        <button class="kn-chip" data-act="next" type="button" aria-label="Next knot">›</button>
+      </nav>
+      <button class="kn-chip kn-help" data-act="help" type="button" aria-label="How to play">?</button>
+    </header>
+    <p class="kn-lede">Find four groups of four. The groups join in a loop, so four cards belong to two groups.</p>
+    <div class="kn-stage">
+      <div class="kn-toast" data-ref="toast" role="status" aria-live="polite"></div>
+      <div class="kn-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
+    </div>
+    <div class="kn-mist">Mistakes remaining <span class="kn-sr" data-ref="mleft">4</span><span class="kn-pins" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+    <div class="kn-ctrl" data-ref="play">
+      <button class="kn-btn" data-act="shuffle" type="button">Shuffle</button>
+      <button class="kn-btn" data-act="deselect" type="button" disabled>Deselect all</button>
+      <button class="kn-btn kn-go" data-act="submit" type="button" disabled>Submit</button>
+    </div>
+    <div class="kn-ctrl" data-ref="after" hidden>
+      <button class="kn-btn kn-go" data-act="result" type="button">See the loop</button>
+      <button class="kn-btn" data-act="again" type="button">Play again</button>
+      <button class="kn-btn" data-act="next" type="button">Next knot</button>
+    </div>
+  </div>
+
+  <dialog class="kn-dialog" data-ref="how" aria-labelledby="kn-howT">
+    <div class="kn-sheet">
+      <button class="kn-x" data-act="close" type="button" aria-label="Close">×</button>
+      <h2 id="kn-howT">How to play</h2>
+      <p>Twelve cards hide four groups of four. The groups join in a loop: each one shares a card with the next. Those four shared cards are knots, and each knot belongs to two groups.</p>
+      <ul>
+        <li>Tap four cards, then press <b>Submit</b>.</li>
+        <li>When you find a group, its knots stay on the board, marked with a twist of string, until you find their second group.</li>
+        <li>You have four pins, and each wrong guess costs one. <b>One away</b> means three of your four belong together.</li>
+      </ul>
+      <p>In this example, FIRE is a ___ball and an element, WATER is an element and a ___mark, and so on round the loop.</p>
+      ${EXAMPLE}
+      <p class="kn-small">Colours only tell the groups apart. Ten knots to untie; progress is saved in this browser.</p>
+    </div>
+  </dialog>
+
+  <dialog class="kn-dialog" data-ref="result" aria-labelledby="kn-rT">
+    <div class="kn-sheet">
+      <button class="kn-x" data-act="close" type="button" aria-label="Close">×</button>
+      <h2 id="kn-rT" data-ref="rTitle">Untied</h2>
+      <p data-ref="rText"></p>
+      <div data-ref="ring"></div>
+      <div class="kn-rows" data-ref="rows" role="img" aria-label="Your guesses, one row per guess; a twist of string marks a knot card"></div>
+      <div class="kn-ctrl">
+        <button class="kn-btn kn-go" data-act="copy" type="button">Copy result</button>
+        <button class="kn-btn" data-act="next-close" type="button">Next knot</button>
+      </div>
+      <textarea class="kn-copybox" data-ref="copyBox" rows="6" readonly hidden aria-label="Result to copy"></textarea>
+      <p class="kn-again"><button class="kn-link" data-act="again-close" type="button">Play this knot again</button></p>
+    </div>
+  </dialog>
+
+  <dialog class="kn-dialog" data-ref="files" aria-labelledby="kn-fT">
+    <div class="kn-sheet">
+      <button class="kn-x" data-act="close" type="button" aria-label="Close">×</button>
+      <h2 id="kn-fT">Knot files</h2>
+      <p data-ref="tally"></p>
+      <div class="kn-files" data-ref="fileGrid"></div>
+      <p class="kn-key"><span>✓ untied</span><span>✗ unsolved</span><span>• in progress</span></p>
+    </div>
+  </dialog>
+</div>`;
+
+function mount(root, opts = {}) {
+  root.innerHTML = TEMPLATE;
+  const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
+  const board = ref('board'), toastEl = ref('toast'), pins = [...root.querySelectorAll('.kn-pins i')];
+  const howD = ref('how'), resD = ref('result'), filesD = ref('files');
+  const ctx = document.createElement('canvas').getContext('2d');
+  const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
+  let store = readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0;
+
+  function game(i) {
+    let x = store.games[i + 1];
+    if (!valid(x, i)) x = store.games[i + 1] = fresh(i);
+    if (x.status === 'lost' && x.found.length < 4) { x.found.push(...[0, 1, 2, 3].filter(k => !x.found.includes(k))); x.order = []; }
+    return x;
+  }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+  const usedCount = w => g.found.filter(k => P[cur][k][1].includes(w)).length;
+
+  function fit() {
+    const cards = board.querySelectorAll('.kn-card');
+    if (!cards.length) return;
+    const cs = getComputedStyle(cards[0]), base = parseFloat(cs.fontSize), room = cards[0].clientWidth - 10;
+    if (!(room > 0)) return;
+    ctx.font = `700 ${base}px ${cs.fontFamily}`;
+    cards.forEach(c => {
+      const s = c.firstElementChild, t = s.textContent;
+      const w = ctx.measureText(t).width + t.length * base * 0.02;
+      s.style.fontSize = w > room ? Math.max(10, Math.floor(base * room / w * 10) / 10) + 'px' : '';
+    });
+  }
+  function bandHTML(k, isNew) {
+    const [name, words] = P[cur][k], t = totals(cur);
+    const list = words.map(w => t[w] === 2 ? `<em>${w}</em>` : w).join(', ');
+    return `<div class="kn-band kn-l${k + 1}${isNew ? ' kn-fresh' : ''}" role="group" aria-label="${name}: ${words.join(', ')}"><svg class="kn-thread" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3Q50 13 100 3"/></svg><i class="kn-tack" aria-hidden="true"></i><i class="kn-tack kn-r" aria-hidden="true"></i><b>${name}</b><span>${list}</span></div>`;
+  }
+  function render(newBand = -1, newlyTied = []) {
+    const t = totals(cur);
+    board.innerHTML = g.found.map(k => bandHTML(k, k === newBand)).join('') +
+      g.order.map(w => {
+        const tied = t[w] === 2 && usedCount(w) === 1;
+        const cls = 'kn-card' + (tied ? ' kn-tied' : '') + (newlyTied.includes(w) ? ' kn-new' : '');
+        return `<button type="button" class="${cls}" data-w="${w}" aria-pressed="${sel.includes(w)}" aria-label="${w}${tied ? ', knot, belongs to one more group' : ''}"><span>${w}</span>${tied ? BADGE : ''}</button>`;
+      }).join('');
+    fit();
+    meta();
+  }
+  function meta() {
+    const done = g.status !== 'play', left = 4 - g.mistakes;
+    pins.forEach((p, k) => p.classList.toggle('kn-gone', k >= left));
+    ref('mleft').textContent = String(left);
+    ref('play').hidden = done;
+    ref('after').hidden = !done;
+    act('submit').disabled = busy || sel.length !== 4;
+    act('deselect').disabled = busy || !sel.length;
+    act('shuffle').disabled = busy;
+    const f = act('files');
+    f.textContent = `No. ${cur + 1} ▾`;
+    f.setAttribute('aria-label', `Knot ${cur + 1} of ${P.length}, choose a knot`);
+  }
+  function flip(change) {
+    const before = new Map();
+    board.querySelectorAll('.kn-card').forEach(el => before.set(el.dataset.w, el.getBoundingClientRect()));
+    change();
+    if (reduced()) return;
+    board.querySelectorAll('.kn-card').forEach(el => {
+      const b = before.get(el.dataset.w);
+      if (!b) return;
+      const a = el.getBoundingClientRect(), dx = b.left - a.left, dy = b.top - a.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      el.style.transition = 'none';
+      el.style.transform = `translate(${dx}px,${dy}px)`;
+      el.getBoundingClientRect();
+      el.style.transition = 'transform .42s cubic-bezier(.25,.8,.25,1),background-color .15s,color .15s';
+      el.style.transform = '';
+      setTimeout(() => { el.style.transition = ''; }, 460);
+    });
+  }
+  function toast(m, ms = 1500) {
+    toastEl.textContent = m;
+    toastEl.classList.add('kn-show');
+    clearTimeout(tt);
+    tt = setTimeout(() => toastEl.classList.remove('kn-show'), ms);
+  }
+
+  async function solve(k) {
+    const gs = groupsOf(cur), t = totals(cur), after = g.found.concat(k);
+    const leaving = gs[k].filter(w => after.filter(j => gs[j].includes(w)).length >= t[w]);
+    const newlyTied = gs[k].filter(w => t[w] === 2 && !leaving.includes(w));
+    board.querySelectorAll('.kn-card').forEach(el => { if (leaving.includes(el.dataset.w)) el.classList.add('kn-out'); });
+    await wait(240);
+    if (!alive) return;
+    g.found.push(k);
+    g.order = g.order.filter(w => !leaving.includes(w));
+    sel = sel.filter(w => !gs[k].includes(w));
+    flip(() => render(k, newlyTied));
+    save();
+  }
+  async function submit() {
+    if (busy || sel.length !== 4 || g.status !== 'play') return;
+    const key = sel.slice().sort().join('|');
+    if (g.wrong.includes(key)) { toast('Already guessed!'); return; }
+    busy = true;
+    meta();
+    const els = [...board.querySelectorAll('.kn-card')].filter(el => sel.includes(el.dataset.w));
+    els.forEach((el, k) => setTimeout(() => el.classList.add('kn-hop'), reduced() ? 0 : k * 90));
+    await wait(els.length * 90 + 300);
+    if (!alive) return;
+    els.forEach(el => el.classList.remove('kn-hop'));
+    g.guesses.push(sel.slice());
+    const gs = groupsOf(cur), open = [0, 1, 2, 3].filter(k => !g.found.includes(k));
+    const hit = open.find(k => gs[k].every(w => sel.includes(w)));
+    if (hit !== undefined) {
+      const first = g.found.length === 0;
+      await solve(hit);
+      if (!alive) return;
+      if (g.found.length === 4) {
+        g.status = 'won';
+        save();
+        await wait(650);
+        if (!alive) return;
+        busy = false;
+        meta();
+        openResult();
+        return;
+      }
+      if (first) toast('Knots stay for their second group', 2400);
+    } else {
+      const best = Math.max(...open.map(k => gs[k].filter(w => sel.includes(w)).length));
+      g.wrong.push(key);
+      g.mistakes++;
+      els.forEach(el => el.classList.add('kn-shake'));
+      if (best === 3) toast('One away…');
+      await wait(400);
+      if (!alive) return;
+      els.forEach(el => el.classList.remove('kn-shake'));
+      if (g.mistakes >= 4) {
+        g.status = 'lost';
+        sel = [];
+        save();
+        board.querySelectorAll('.kn-card').forEach(c => c.setAttribute('aria-pressed', 'false'));
+        meta();
+        await wait(600);
+        for (const k of [0, 1, 2, 3].filter(k => !g.found.includes(k))) {
+          if (!alive) return;
+          await solve(k);
+          await wait(420);
+        }
+        if (!alive) return;
+        await wait(300);
+        if (!alive) return;
+        busy = false;
+        meta();
+        openResult();
+        return;
+      }
+    }
+    busy = false;
+    save();
+    meta();
+  }
+
+  function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
+  function ringHTML() {
+    const gs = groupsOf(cur), t = totals(cur), names = P[cur].map(x => x[0]);
+    const knot = (a, b) => gs[a].find(w => gs[b].includes(w));
+    const cat = k => `<div class="kn-rc kn-l${k + 1}"><b>${names[k]}</b><span>${gs[k].filter(w => t[w] === 1).join(', ')}</span></div>`;
+    const kc = w => `<div class="kn-rk"><i class="kn-tack" aria-hidden="true"></i>${w}</div>`;
+    const label = names.map((n, k) => `${n}: ${gs[k].join(', ')}`).join('; ');
+    return `<div class="kn-ring" role="img" aria-label="The loop. ${label}"><svg class="kn-loop" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="16.7" y="16.7" width="66.6" height="66.6"/></svg>${kc(knot(3, 0))}${cat(0)}${kc(knot(0, 1))}${cat(3)}<div class="kn-rmid" aria-hidden="true">No. ${cur + 1}</div>${cat(1)}${kc(knot(2, 3))}${cat(2)}${kc(knot(1, 2))}</div>`;
+  }
+  function rowCells(words) {
+    const t = totals(cur), gs = groupsOf(cur);
+    return words.map(w => t[w] === 2 ? 'k' : String(gs.findIndex(gr => gr.includes(w))));
+  }
+  function openResult() {
+    const won = g.status === 'won', m = g.mistakes;
+    ref('rTitle').textContent = won ? ['Perfect!', 'Great work!', 'Solid!', 'Phew!'][m] : 'Still tied';
+    ref('rText').textContent = won
+      ? (m ? `Knot ${cur + 1} untied with ${m} mistake${m > 1 ? 's' : ''}.` : `Knot ${cur + 1} untied without a single mistake.`)
+      : `Knot ${cur + 1} held this time. Here is how the loop fits together.`;
+    ref('ring').innerHTML = ringHTML();
+    ref('rows').innerHTML = g.guesses.map(r => `<div>${rowCells(r).map(c => c === 'k' ? '<i class="kn-kt"></i>' : `<i class="kn-l${+c + 1}"></i>`).join('')}</div>`).join('');
+    act('copy').textContent = 'Copy result';
+    ref('copyBox').hidden = true;
+    show(resD);
+  }
+  function openFiles() {
+    let solved = 0;
+    ref('fileGrid').innerHTML = P.map((p, i) => {
+      const x = store.games[i + 1];
+      const st = !x ? 'new' : x.status === 'won' ? 'won' : x.status === 'lost' ? 'lost' : Array.isArray(x.guesses) && x.guesses.length ? 'prog' : 'new';
+      if (st === 'won') solved++;
+      const mark = {won: '✓', lost: '✗', prog: '•', new: ''}[st];
+      const label = {won: 'untied', lost: 'unsolved', prog: 'in progress', new: 'not started'}[st];
+      return `<button type="button" class="kn-file ${st}${i === cur ? ' cur' : ''}" data-i="${i}" aria-label="Knot ${i + 1}, ${label}"><span>${i + 1}</span><small aria-hidden="true">${mark}</small></button>`;
+    }).join('');
+    ref('tally').textContent = `${solved} of ${P.length} knots untied.`;
+    show(filesD);
+  }
+  function go(i, first) {
+    if (busy) return;
+    cur = (i + P.length) % P.length;
+    store.current = cur;
+    g = game(cur);
+    sel = [];
+    render();
+    save();
+    if (opts.onCase) opts.onCase(cur + 1, !!first);
+  }
+  function replay() {
+    if (busy) return;
+    store.games[cur + 1] = fresh(cur, true);
+    g = store.games[cur + 1];
+    sel = [];
+    render();
+    save();
+  }
+  function pick(c) {
+    if (busy || g.status !== 'play') return;
+    const w = c.dataset.w, k = sel.indexOf(w);
+    if (k > -1) sel.splice(k, 1);
+    else if (sel.length < 4) sel.push(w);
+    else return;
+    c.setAttribute('aria-pressed', String(k < 0));
+    meta();
+  }
+  async function copy(btn) {
+    const text = `Knot No. ${cur + 1}\n` + g.guesses.map(r => rowCells(r).map(c => c === 'k' ? KNOT : EMO[+c]).join('')).join('\n');
+    const box = ref('copyBox');
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+    if (!ok) {
+      box.value = text;
+      box.hidden = false;
+      box.select();
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      if (ok) box.hidden = true;
+    }
+    btn.textContent = ok ? 'Copied' : 'Copy it from the box';
+  }
+
+  function onClick(e) {
+    const t = e.target, dlg = t.closest('dialog');
+    if (dlg && t === dlg) { dlg.close(); return; }
+    const card = t.closest('.kn-card');
+    if (card) { pick(card); return; }
+    const file = t.closest('.kn-file');
+    if (file) { filesD.close(); go(+file.dataset.i); return; }
+    const a = t.closest('[data-act]');
+    if (!a) return;
+    switch (a.dataset.act) {
+      case 'prev': go(cur - 1); break;
+      case 'next': go(cur + 1); break;
+      case 'files': openFiles(); break;
+      case 'help': show(howD); break;
+      case 'submit': submit(); break;
+      case 'shuffle':
+        if (!busy && g.status === 'play') { flip(() => { shuffle(g.order); render(); }); save(); }
+        break;
+      case 'deselect':
+        if (!busy) { sel = []; board.querySelectorAll('.kn-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
+        break;
+      case 'result': if (!busy) openResult(); break;
+      case 'again': replay(); break;
+      case 'copy': copy(a); break;
+      case 'next-close': resD.close(); go(cur + 1); break;
+      case 'again-close': resD.close(); replay(); break;
+      case 'close': a.closest('dialog').close(); break;
+    }
+  }
+  root.addEventListener('click', onClick);
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); });
+  ro.observe(board);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (alive) fit(); });
+
+  let first = Number.isInteger(opts.caseIndex) ? opts.caseIndex : store.current;
+  if (!(first >= 0 && first < P.length)) first = 0;
+  go(first, true);
+
+  return {
+    go(n) { if (Number.isInteger(n) && n >= 1 && n <= P.length && n - 1 !== cur) go(n - 1); },
+    state: () => store,
+    destroy() {
+      alive = false;
+      ro.disconnect();
+      cancelAnimationFrame(raf);
+      clearTimeout(tt);
+      root.removeEventListener('click', onClick);
+      root.querySelectorAll('dialog').forEach(d => { if (d.open) d.close(); });
+      root.innerHTML = '';
+    }
+  };
+}
+
+const site = window.Corkboard = window.Corkboard || {};
+site.games = site.games || {};
+site.games.knot = {title: 'Knot', cases: P.length, key: KEY, mount};
+})();
