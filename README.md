@@ -11,7 +11,7 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The site: header, home page, about section, footer and the page switching (`#about`, `#red-herring`, `#red-herring-7`, `#knot`, `#knot-3`). |
+| `index.html` | The site: header, home page, footer and the page switching (`#red-herring`, `#red-herring-7`, `#knot`, `#knot-3`). |
 | `games/red-herring.js` | The Red Herring game and its 40 puzzles. |
 | `games/red-herring.css` | Styles for Red Herring. |
 | `games/knot.js` | The Knot game and its 20 puzzles. |
