@@ -13,7 +13,17 @@ const P = [
   [['Clock parts','HAND FACE DIAL PENDULUM'],['Card game terms','HAND SUIT TRICK DEAL'],['Formal wear','SUIT TAILS WAISTCOAT CUMMERBUND'],['On a coin','TAILS FACE HEADS EDGE']],
   [['Fish','PIKE SALMON TUNA HADDOCK'],['Weapons','PIKE MACE SABRE DAGGER'],['Spices','MACE SAFFRON CUMIN CARDAMOM'],['Colours','SAFFRON SALMON MAGENTA INDIGO']],
   [['Puddings','FOOL COBBLER TRIFLE MOUSSE'],['Idiots','FOOL GOOSE DUNCE CHUMP'],['Birds','GOOSE WEAVER SPARROW PELICAN'],['Old trades','WEAVER COBBLER COOPER TANNER']],
-  [['___ball','SNOW FOOT BASKET MEAT'],['___print','FOOT THUMB NEWS PAW'],['___nail','THUMB TOE HANG HOB'],['___cap','TOE SNOW KNEE NIGHT']]
+  [['___ball','SNOW FOOT BASKET MEAT'],['___print','FOOT THUMB NEWS PAW'],['___nail','THUMB TOE HANG HOB'],['___cap','TOE SNOW KNEE NIGHT']],
+  [['Parts of a tree','STUMP NEEDLE CONE TWIG'],['Cricket','STUMP BAT PAD CREASE'],['Out at night','BAT BADGER OWL HEDGEHOG'],['Pester','BADGER NEEDLE NAG HARASS']],
+  [['Colours','BLUE GREEN SCARLET BEIGE'],['Golf terms','GREEN SWING BUNKER CADDIE'],['Music terms','SWING FLAT TEMPO CHORD'],['Down in the dumps','FLAT BLUE GLUM DOWNCAST']],
+  [['Animal noises','QUACK CROAK NEIGH BRAY'],['Fake','QUACK DUMMY SHAM BOGUS'],['Football moves','DUMMY PASS TACKLE HEADER'],['Die','PASS CROAK PERISH EXPIRE']],
+  [['Computer kit','MOUSE MONITOR PRINTER WEBCAM'],['Rodents','MOUSE RAT VOLE GERBIL'],['Chinese zodiac','RAT DRAGON TIGER GOAT'],['Lizards','DRAGON MONITOR GECKO IGUANA']],
+  [['Flops','TURKEY LEMON DUD WASHOUT'],['Christmas dinner','TURKEY GRAVY SPROUTS STUFFING'],['Savoury sauces','GRAVY MUSTARD KETCHUP PESTO'],['Shades of yellow','MUSTARD LEMON CUSTARD PRIMROSE']],
+  [['___fish','STAR CAT SWORD GOLD'],['___light','STAR FOOT FLASH SPOT'],['___work','FOOT FIRE TEAM CLOCK'],['___bird','FIRE CAT SONG LOVE']],
+  [['Black ___','BERRY CURRANT SMITH MAIL'],['Blue ___','BERRY BELT PRINT BELL'],['Green ___','BELT WOOD HOUSE FINCH'],['Red ___','WOOD CURRANT BRICK BREAST']],
+  [['Hot ___','BLOODED DOG POTATO ROD'],['Cold ___','BLOODED CREAM FEET SHOULDER'],['Ice ___','CREAM SHELF AGE CUBE'],['Top ___','SHELF DOG HAT NOTCH']],
+  [['Sea___','BED FRONT HORSE SHELL'],['Sun___','BED LIGHT FLOWER BURN'],['Fire___','LIGHT PROOF ARM PLACE'],['Water___','PROOF FRONT FALL MELON']],
+  [['Copy','APE PARROT MIMIC MIRROR'],['Birds','PARROT SWALLOW FINCH THRUSH'],['Gulp down','SWALLOW WOLF DEVOUR GUZZLE'],['Mammals','WOLF APE OTTER HARE']]
 ].map(p => p.map(([n, w]) => [n, w.split(' ')]));
 
 const EMO = ['🟨', '🟦', '🟧', '🟪'], KNOT = '🪢';

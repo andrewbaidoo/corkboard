@@ -12,9 +12,9 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | Path | What it is |
 | --- | --- |
 | `index.html` | The site: header, home page, about section, footer and the page switching (`#about`, `#red-herring`, `#red-herring-7`, `#knot`, `#knot-3`). |
-| `games/red-herring.js` | The Red Herring game and its 20 puzzles. |
+| `games/red-herring.js` | The Red Herring game and its 40 puzzles. |
 | `games/red-herring.css` | Styles for Red Herring. |
-| `games/knot.js` | The Knot game and its 10 puzzles. |
+| `games/knot.js` | The Knot game and its 20 puzzles. |
 | `games/knot.css` | Styles for Knot. |
 | `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Red Herring's wordplay groups. |
 | `favicon.svg`, `apple-touch-icon.png` | Browser tab and home-screen icons. |

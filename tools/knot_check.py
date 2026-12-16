@@ -16,6 +16,11 @@ EXTRAS = {
     4: {3: ['STONE']},                       # to stone someone
     9: {3: ['FOOL']},                        # the court fool as a trade
     10: {1: ['TOE']},                        # toe print
+    12: {2: ['BLUE']},                       # a blue note
+    15: {1: ['CUSTARD']},                    # custard with the pudding
+    16: {1: ['FIRE']},                       # firelight
+    17: {0: ['BELT'], 3: ['BELT']},          # black belt, red belt
+    19: {1: ['PROOF'], 2: ['FRONT'], 3: ['BED']},  # sunproof, fire front, waterbed
 }
 
 def ring_ok(gs):
