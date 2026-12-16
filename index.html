@@ -28,7 +28,7 @@
    PICTURE two game posters side by side, each with its mini board caught mid-game
    COLOUR  cork ground, walnut frame bars, paper cards and ink; red pins as the accent; canary, sky, coral, lavender
    TYPE    Permanent Marker for names on masking tape, Barlow Condensed for card words, Barlow for text
-   LAYOUT  frame bar with nav; taped title, then the two posters in a row (stacked on a phone); workshop notes, about strip, call to play, frame footer */
+   LAYOUT  frame bar with nav; taped title, then the two posters in a row (stacked on a phone); workshop notes, call to play, frame footer */
 :root{color-scheme:light dark;--cork:light-dark(#c8a175,#3b2c20);--dot:light-dark(rgba(96,60,24,.2),rgba(0,0,0,.34));--glint:light-dark(rgba(255,244,222,.32),rgba(255,224,186,.07));--ink:light-dark(#21190f,#f3e9d8);--paper:light-dark(#fffdf7,#efe7d9);--pi:#21190f;--sel:light-dark(#2c231a,#15100b);--red:#c8302a;--rule:#e06a5f;--tape:light-dark(#f1e5c4,#dccb9f);--l1:light-dark(#f7d867,#e9c75a);--l2:light-dark(#a9cff2,#92bce4);--l3:light-dark(#f5a688,#e69274);--l4:light-dark(#c2adf2,#aa95e2);--wood:light-dark(#6a4427,#2a1c12);--wood-hi:light-dark(#8d5e37,#3d2a1b);--wood-ink:#f7ecd7;--cond:"Barlow Condensed","Arial Narrow",sans-serif;--marker:"Permanent Marker","Marker Felt",cursive;--lift:0 1px 0 rgba(0,0,0,.2),0 3px 5px -2px rgba(0,0,0,.28);--bar:60px;--speck:radial-gradient(circle at 30% 40%,var(--dot) 0 1.3px,transparent 1.8px) 0 0/23px 19px,radial-gradient(circle at 70% 70%,var(--glint) 0 1.2px,transparent 1.7px) 0 0/29px 31px,radial-gradient(circle at 50% 20%,var(--dot) 0 .9px,transparent 1.4px) 0 0/13px 17px}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -48,8 +48,12 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
 .menu a:hover{background:rgba(255,255,255,.1)}
 .menu a[aria-current=page]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:7px}
 .bar a:focus-visible,.foot a:focus-visible{outline-color:var(--tape)}
-@media (max-width:420px){.menu .wide,.menu .about{display:none}}
-@media (max-width:380px){.bar-in{gap:8px}.brand{gap:7px;font-size:20px}.brand svg{width:18px;height:18px}.menu a{padding:0 8px}}
+.menu .pill{margin-left:8px;padding:0 18px;background:var(--red);color:#fff}
+.menu .pill:hover{background:#db3a33}
+.menu a,.menu .pl{flex:none}
+@media (max-width:640px){.menu .wide{display:none}}
+@media (max-width:540px){.menu .pl{display:none}.menu .pill{margin-left:6px;padding:0 14px}}
+@media (max-width:380px){.bar-in{gap:8px}.brand{gap:7px;font-size:20px}.brand svg{width:18px;height:18px}.menu .pill{margin-left:4px;padding:0 11px}}
 </style>
 </head>
 <body>
@@ -61,9 +65,8 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
     </a>
     <nav class="menu" aria-label="Site">
       <a class="wide" href="#" data-nav="home">Games</a>
-      <a href="#red-herring" data-nav="red-herring">Red Herring</a>
-      <a href="#knot" data-nav="knot">Knot</a>
-      <a class="about" href="#about" data-nav="about">About</a>
+      <a class="pill" href="#red-herring" data-nav="red-herring"><span class="pl">Play&nbsp;</span>Red Herring</a>
+      <a class="pill" href="#knot" data-nav="knot"><span class="pl">Play&nbsp;</span>Knot</a>
     </nav>
   </div>
 </header>
@@ -231,29 +234,6 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
   .cta p{margin:0 0 16px;font:400 clamp(28px,3.4vw,38px)/1.15 var(--marker)}
   .cta .row{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
   </style>
-  <section class="strip" id="about" aria-labelledby="aboutT">
-    <div class="inner">
-      <h2 id="aboutT">How Corkboard works</h2>
-      <div class="cols">
-        <div>
-          <svg class="ico" viewBox="0 0 44 44" aria-hidden="true"><rect class="ln" x="4" y="9" width="36" height="26" rx="3"/><path class="rd" d="M5 15h34"/><path class="ln" d="M10 22h22M10 28h14"/></svg>
-          <h3>Every puzzle is original</h3>
-          <p>Each one is written from scratch, with red herrings on purpose, and checked so only one answer works.</p>
-        </div>
-        <div>
-          <svg class="ico" viewBox="0 0 44 44" aria-hidden="true"><rect class="ln" x="12" y="4" width="20" height="36" rx="4"/><path class="ln" d="M19 35h6"/><circle class="pn" cx="22" cy="19" r="6"/><circle class="hi" cx="20.2" cy="17.2" r="1.8"/></svg>
-          <h3>Nothing to sign up for</h3>
-          <p>Games run in your browser. Progress is saved on this device, so you can pick up where you left off.</p>
-        </div>
-        <div>
-          <svg class="ico" viewBox="0 0 44 44" aria-hidden="true"><rect class="c1" x="5" y="5" width="7" height="7" rx="1.5"/><rect class="c1" x="14" y="5" width="7" height="7" rx="1.5"/><rect class="c2" x="23" y="5" width="7" height="7" rx="1.5"/><rect class="c1" x="32" y="5" width="7" height="7" rx="1.5"/><rect class="c2" x="5" y="14" width="7" height="7" rx="1.5"/><rect class="c2" x="14" y="14" width="7" height="7" rx="1.5"/><rect class="c2" x="23" y="14" width="7" height="7" rx="1.5"/><rect class="c2" x="32" y="14" width="7" height="7" rx="1.5"/><rect class="c3" x="5" y="23" width="7" height="7" rx="1.5"/><rect class="c3" x="14" y="23" width="7" height="7" rx="1.5"/><rect class="c3" x="23" y="23" width="7" height="7" rx="1.5"/><rect class="c3" x="32" y="23" width="7" height="7" rx="1.5"/><rect class="c4" x="5" y="32" width="7" height="7" rx="1.5"/><rect class="c4" x="14" y="32" width="7" height="7" rx="1.5"/><rect class="c4" x="23" y="32" width="7" height="7" rx="1.5"/><rect class="c4" x="32" y="32" width="7" height="7" rx="1.5"/></svg>
-          <h3>Share without spoilers</h3>
-          <p>Finish a puzzle and copy a grid of coloured squares that shows how you did, not the answers.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <section class="band cta" aria-label="Start playing">
     <div class="inner">
       <p>Ready for a puzzle?</p>
@@ -275,7 +255,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
 <footer class="foot">
   <div class="foot-in">
     <a class="brand" href="#">Corkboard</a>
-    <nav aria-label="Footer"><a href="#">Games</a><a href="#red-herring">Red Herring</a><a href="#knot">Knot</a><a href="#about">About</a></nav>
+    <nav aria-label="Footer"><a href="#">Games</a><a href="#red-herring">Red Herring</a><a href="#knot">Knot</a></nav>
     <p>Progress is saved in this browser only. © <span id="yr">2026</span> Corkboard</p>
   </div>
 </footer>
@@ -302,7 +282,7 @@ function parse() {
     const rest = h.startsWith(id + '-') ? h.slice(id.length + 1) : '';
     if (/^\d{1,3}$/.test(rest)) return {view: 'game', id, n: +rest};
   }
-  return {view: 'home', about: h === 'about'};
+  return {view: 'home'};
 }
 function setHash(h) { try { if (location.hash !== '#' + h) location.replace('#' + h); } catch (e) {} }
 function mark(which) {
@@ -335,9 +315,8 @@ function route() {
     gameV.hidden = true;
     homeV.hidden = false;
     paint();
-    mark(r.about ? 'about' : 'home');
-    if (r.about) $('#about').scrollIntoView();
-    else scrollTo(0, 0);
+    mark('home');
+    scrollTo(0, 0);
   }
 }
 
