@@ -22,7 +22,27 @@ const P = [
   [['Brass instruments','TRUMPET TUBA TROMBONE CORNET'],['Nordic nationalities','DANISH SWEDISH FINNISH NORWEGIAN'],['Breakfast','CEREAL PORRIDGE MUESLI CROISSANT'],['French ___','HORN TOAST POLISH PRESS']],
   [['Fight','SPAR BRAWL WRESTLE SCRAP'],['Yearn','LONG ACHE HANKER ITCH'],['Smarten up','TIDY NEATEN GROOM PREEN'],['Trees','PINE SPRUCE BOX PLANE']],
   [['Garments','TUNIC ROBE SARI KIMONO'],['Soothing rubs','SALVE LOTION OINTMENT GEL'],['Teachers','MENTOR COACH LECTURER PROFESSOR'],['Animal anagrams','TOGA BALM TUTOR SNEAK']],
-  [['Crack ___','JOKE WHIP SMILE CODE'],['Set ___','TABLE ALARM SAIL RECORD'],['Keep ___','SECRET DIARY SCORE PROMISE'],['Break ___','NEWS BANK SPELL SWEAT']]
+  [['Crack ___','JOKE WHIP SMILE CODE'],['Set ___','TABLE ALARM SAIL RECORD'],['Keep ___','SECRET DIARY SCORE PROMISE'],['Break ___','NEWS BANK SPELL SWEAT']],
+  [['Things you fly','KITE FLAG DRONE GLIDER'],['Birds','ROBIN STARLING CRANE PLOVER'],['Quick','SWIFT RAPID BRISK NIMBLE'],['___craft','AIR SPACE HOVER WITCH']],
+  [['Dog breeds','BEAGLE POODLE SETTER BOXER'],['Sportspeople','SKIER JOCKEY ROWER GOLFER'],['Hints','TIP CLUE NUDGE POINTER'],['Hidden fish','SOLEMN FORTUNATE DARLING ARRAY']],
+  [['Chemical elements','NICKEL NEON ARGON KRYPTON'],['Ducks','MALLARD EIDER WIGEON TEAL'],['Shades of blue','AZURE CERULEAN COBALT SKY'],['___ seal','WAX ELEPHANT HARP NAVY']],
+  [['Grand ___','PIANO CANYON SLAM PRIX'],['Things with keys','LOCK TYPEWRITER LAPTOP FLUTE'],['Things with scales','FISH PANGOLIN CROCODILE MAP'],['Things you draw','CURTAINS BLOOD SWORD BREATH']],
+  [['British rivers','THAMES TRENT SEVERN TWEED'],['Fabrics','DENIM VELVET SATIN SILK'],['Wedding anniversaries','PAPER CRYSTAL PEARL DIAMOND'],['Cut ___','DEAL CORNERS TEETH CLASS']],
+  [['Board games','CHESS LUDO DRAUGHTS BACKGAMMON'],['Danger','PERIL HAZARD MENACE RISK'],['Leave','EXIT DEPART QUIT GO'],['Hidden insects','PANTRY MOTHER BEETROOT LICENCE']],
+  [['Footwear','CLOG SANDAL SLIPPER MOCCASIN'],['Hats','BERET FEDORA TRILBY BONNET'],['Car parts','BUMPER WING EXHAUST BOOT'],['On a cricket field','BATTER FIELDER UMPIRE BOWLER']],
+  [['Seeds','POPPY SUNFLOWER PUMPKIN CARAWAY'],['Tempo markings','ADAGIO LARGO ANDANTE ALLEGRO'],['Magic words','ABRACADABRA ALAKAZAM PRESTO SESAME'],['Hidden trees','CLOAK HELMET FIRST SPINE']],
+  [['Breads','BAGEL BAGUETTE NAAN BRIOCHE'],['Laze about','LOUNGE IDLE LOLL LOAF'],['___nut','DOUGH COCO PEA HAZEL'],['Head, in slang','NOODLE BEAN NOGGIN NUT']],
+  [['Mystery words','ALIBI MOTIVE CULPRIT SLEUTH'],['Catch sight of','SPOT GLIMPSE OBSERVE WITNESS'],['Mistrust','DOUBT QUESTION DISTRUST SUSPECT'],['Sound like vegetables','LEAK BEAT MAZE CARAT']],
+  [['Boats','YACHT FERRY CANOE DINGHY'],['Pull','TOW HAUL YANK TUG'],['Push','SHOVE JOSTLE ELBOW BARGE'],['Eye___','SHADOW LINER LASH SIGHT']],
+  [['Greek letters','ALPHA SIGMA OMEGA LAMBDA'],['Landforms','FJORD MESA PLATEAU DELTA'],['A tiny amount','JOT SHRED TRACE IOTA'],['___ ray','STING MANTA DEATH GAMMA']],
+  [['Keyboard keys','TAB ENTER DELETE INSERT'],['Run away','BOLT SCARPER ABSCOND ESCAPE'],['Work period','STINT TURN SESSION SHIFT'],['Power','COMMAND AUTHORITY SWAY CONTROL']],
+  [['Kitchen appliances','OVEN TOASTER FRIDGE BLENDER'],['Parties','GALA SOIREE RAVE MIXER'],['___ gown','NIGHT DRESSING WEDDING BALL'],['___ drum','EAR SNARE BASS KETTLE']],
+  [['Zodiac signs','ARIES VIRGO PISCES SCORPIO'],['Greek gods','HERMES ATHENA HADES POSEIDON'],['Space programmes','VOSTOK GEMINI APOLLO ARTEMIS'],['Hidden metals','MARIGOLD DESTINY MISLEAD IRONIC']],
+  [['Cooking methods','BAKE BOIL BRAISE SIMMER'],['Steal','PINCH NICK SWIPE POACH'],['Criticise harshly','SLATE KNOCK PAN ROAST'],['Question closely','QUIZ PROBE INTERROGATE GRILL']],
+  [['In a wallet','CASH RECEIPT PHOTO COUPON'],['Penalties','FINE FORFEIT SANCTION TICKET'],['Walk heavily','STOMP TRUDGE PLOD STAMP'],['Ends with an animal','DRAPE KITCHEN SCOWL DIAGRAM']],
+  [['Tennis terms','DEUCE VOLLEY SERVE LET'],['Fondness','AFFECTION PASSION DEVOTION LOVE'],['Demonstrations','MARCH PROTEST VIGIL RALLY'],['Experts','WHIZZ MAESTRO VIRTUOSO ACE']],
+  [['Rulers','TSAR SULTAN EMPEROR PHARAOH'],['Chess pieces','ROOK BISHOP PAWN QUEEN'],['Things with teeth','COMB SAW ZIP COG'],['Silent K','KNIFE KNEE KNACK KNIGHT']],
+  [['Flowers','TULIP DAISY ORCHID ROSE'],['Fish','ANCHOVY SPRAT PILCHARD MULLET'],['___house','GREEN WARE FARM LIGHT'],['Red ___','TAPE ALERT HANDED HERRING']]
 ].map(p => p.map(([n, w]) => [n, w.split(' ')]));
 
 const EMO = ['🟨', '🟦', '🟧', '🟪'];

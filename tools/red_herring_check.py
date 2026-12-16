@@ -54,6 +54,12 @@ BODY = ('hair nail rib lung arm leg hip lip ear eye toe jaw gum shin chin heel p
         'head hand foot skin bone vein wrist thumb colon liver heart spine tooth nose mouth cheek ankle elbow '
         'thigh calf waist navel belly gut sole lash lid').split()
 
+FISH = 'sole tuna ling ray cod eel carp pike bass hake dab chub dace bream skate shark perch trout orfe'.split()
+INSECTS = 'ant bee fly moth gnat wasp lice louse flea midge tick mite'.split()
+TREES = ('ash oak elm fir yew box pine lime teak bay palm beech birch cedar larch maple rowan alder hazel '
+         'holly fig').split()
+METALS = 'gold tin lead iron zinc copper silver nickel steel brass bronze chrome'.split()
+
 srt = lambda s: ''.join(sorted(s))
 tests = {
     'Hidden countries': lambda w: any(c in w for c in COUNTRIES),
@@ -63,6 +69,12 @@ tests = {
     'Starts with a vehicle': lambda w: any(w.startswith(v) for v in VEHICLES),
     'Starts with a god': lambda w: any(w.startswith(gd) for gd in GODS),
     'Body part plus a letter': lambda w: any(w[:k] + w[k + 1:] in BODY for k in range(len(w))),
+    'Hidden fish': lambda w: any(f in w for f in FISH),
+    'Hidden insects': lambda w: any(i in w for i in INSECTS),
+    'Hidden trees': lambda w: any(t in w for t in TREES),
+    'Hidden metals': lambda w: any(m in w for m in METALS),
+    'Ends with an animal': lambda w: any(w.endswith(a) and w != a for a in ANIMALS),
+    'Silent K': lambda w: w.startswith('kn'),
 }
 for i, p in enumerate(puzzles, 1):
     for name, ws in p:
