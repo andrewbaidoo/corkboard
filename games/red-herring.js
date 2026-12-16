@@ -90,6 +90,9 @@ const TEMPLATE = `
     <div class="rh-stage">
       <div class="rh-toast" data-ref="toast" role="status" aria-live="polite"></div>
       <div class="rh-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
+      <svg class="rh-string" data-ref="string" aria-hidden="true" hidden><path/><path/></svg>
+      <div class="rh-stamp" data-ref="stamp" aria-hidden="true" hidden><div><b>Case closed</b><small data-ref="stampNo">No. 1</small></div></div>
+      <svg class="rh-defs" aria-hidden="true" focusable="false"><filter id="rh-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="11" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.2 2.75" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter></svg>
     </div>
     <div class="rh-mist">Mistakes remaining <span class="rh-sr" data-ref="mleft">4</span><span class="rh-pins" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
     <div class="rh-ctrl" data-ref="play">
@@ -118,7 +121,7 @@ const TEMPLATE = `
       <div class="rh-ex rh-l4"><b>___cake</b><span>Pan, cheese, fish, sponge</span></div>
       <div class="rh-scale" aria-hidden="true"><i class="rh-l1"></i><i class="rh-l2"></i><i class="rh-l3"></i><i class="rh-l4"></i></div>
       <div class="rh-scale-t"><span>Straightforward</span><span>Devious</span></div>
-      <p class="rh-small">Twenty cases to crack. Progress is saved in this browser.</p>
+      <p class="rh-small">${P.length} cases to crack. Progress is saved in this browser.</p>
     </div>
   </dialog>
 
@@ -152,10 +155,11 @@ function mount(root, opts = {}) {
   root.innerHTML = TEMPLATE;
   const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
   const board = ref('board'), toastEl = ref('toast'), pins = [...root.querySelectorAll('.rh-pins i')];
+  const stage = root.querySelector('.rh-stage'), stampEl = ref('stamp'), stringEl = ref('string');
   const howD = ref('how'), resD = ref('result'), filesD = ref('files');
   const ctx = document.createElement('canvas').getContext('2d');
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
-  let store = readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0;
+  let store = readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0, party = null;
 
   function game(i) {
     let x = store.games[i + 1];
@@ -189,6 +193,12 @@ function mount(root, opts = {}) {
   }
   function meta() {
     const done = g.status !== 'play', left = 4 - g.mistakes;
+    if (!party) {
+      stampEl.hidden = g.status !== 'won';
+      stampEl.classList.toggle('rh-set', g.status === 'won');
+      ref('stampNo').textContent = `No. ${cur + 1}${g.mistakes ? '' : ' · Perfect'}`;
+      drawString();
+    }
     pins.forEach((p, k) => p.classList.toggle('rh-gone', k >= left));
     ref('mleft').textContent = String(left);
     ref('play').hidden = done;
@@ -216,6 +226,121 @@ function mount(root, opts = {}) {
       el.style.transition = 'transform .42s cubic-bezier(.25,.8,.25,1),background-color .15s,color .15s';
       el.style.transform = '';
       setTimeout(() => { el.style.transition = ''; }, 460);
+    });
+  }
+  // The red string that ties the four bands together down both sides once a case is won.
+  function drawString() {
+    const bands = [...board.querySelectorAll('.rh-band')];
+    const off = g.status !== 'won' || bands.length < 4;
+    stringEl.toggleAttribute('hidden', off); // an <svg> has no .hidden property, so set the attribute
+    if (off) return;
+    const s = stage.getBoundingClientRect();
+    stringEl.setAttribute('viewBox', `0 0 ${s.width} ${s.height}`);
+    stringEl.querySelectorAll('path').forEach((path, side) => {
+      const pts = bands.map(b => {
+        const r = b.querySelectorAll('.rh-tack')[side].getBoundingClientRect();
+        return [r.left + r.width / 2 - s.left, r.top + r.height / 2 - s.top];
+      });
+      const out = side ? 15 : -15;
+      path.setAttribute('d', pts.map(([x, y], k) => {
+        if (!k) return `M${x} ${y}`;
+        const [px, py] = pts[k - 1];
+        return `Q${(px + x) / 2 + out} ${(py + y) / 2} ${x} ${y}`;
+      }).join(''));
+    });
+  }
+  // Paper scraps and pins thrown out from the stamp; returns the layer so a skip can remove it.
+  function confetti(n) {
+    const layer = document.createElement('div'), r = stampEl.getBoundingClientRect();
+    layer.className = 'rh-bits';
+    layer.setAttribute('aria-hidden', 'true');
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, cols = ['var(--l1)', 'var(--l2)', 'var(--l3)', 'var(--l4)', 'var(--paper)'];
+    const ring = document.createElement('b');
+    ring.className = 'rh-ring';
+    ring.style.left = cx + 'px';
+    ring.style.top = cy + 'px';
+    layer.appendChild(ring);
+    ring.animate([{transform: 'translate(-50%,-50%) scale(.55)', opacity: .7}, {transform: 'translate(-50%,-50%) scale(1.5)', opacity: 0}], {duration: 520, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards'});
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('i'), pin = i % 8 === 0;
+      el.className = pin ? 'rh-bit rh-pin' : 'rh-bit';
+      if (!pin) {
+        el.style.background = cols[i % cols.length];
+        el.style.width = (8 + Math.random() * 6).toFixed(1) + 'px';
+        el.style.height = (12 + Math.random() * 9).toFixed(1) + 'px';
+      }
+      el.style.left = (cx + (Math.random() - .5) * r.width * .7).toFixed(1) + 'px';
+      el.style.top = (cy + (Math.random() - .5) * r.height * .5).toFixed(1) + 'px';
+      layer.appendChild(el);
+      const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = 560 + Math.random() * 560, k = 1.9, gr = 2100;
+      const T = 1.15 + Math.random() * .6, vx = Math.cos(a) * v, vy = Math.sin(a) * v;
+      const spin = (Math.random() < .5 ? -1 : 1) * (300 + Math.random() * 600), flips = 1 + Math.random() * 3, frames = [];
+      for (let f = 0; f <= 18; f++) {
+        const t = T * f / 18, e = (1 - Math.exp(-k * t)) / k;
+        const x = vx * e, y = gr * t / k + (vy - gr / k) * e;
+        frames.push({transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(spin * t / T).toFixed(0)}deg) rotateX(${(flips * 360 * t / T).toFixed(0)}deg)`, opacity: t > T * .7 ? Math.max(0, 1 - (t - T * .7) / (T * .3)) : 1});
+      }
+      el.animate(frames, {duration: T * 1000, easing: 'linear', fill: 'forwards'});
+    }
+    root.appendChild(layer);
+    setTimeout(() => layer.remove(), 2000);
+    return layer;
+  }
+  // The win: bands pulse, string threads down, the CASE CLOSED stamp slams on. A tap or key skips to the end.
+  function celebrate() {
+    return new Promise(done => {
+      const anims = [], timers = [];
+      let bits = null;
+      const eat = e => { e.stopPropagation(); e.preventDefault(); };
+      const finish = skipped => {
+        if (party !== finish) return;
+        party = null;
+        timers.forEach(clearTimeout);
+        anims.forEach(a => { try { a.finish(); } catch (e) {} });
+        if (skipped === true && bits) bits.remove();
+        root.removeEventListener('pointerdown', skip, true);
+        removeEventListener('keydown', skip, true);
+        stampEl.classList.add('rh-set');
+        if (skipped === true) {
+          addEventListener('click', eat, {capture: true, once: true});
+          setTimeout(() => removeEventListener('click', eat, true), 600);
+        }
+        done();
+      };
+      const skip = () => finish(true);
+      party = finish;
+      stampEl.classList.remove('rh-set');
+      ref('stampNo').textContent = `No. ${cur + 1}${g.mistakes ? '' : ' · Perfect'}`;
+      stampEl.hidden = false;
+      drawString();
+      if (reduced()) {
+        anims.push(stampEl.animate([{opacity: 0}, {opacity: 1}], {duration: 250, fill: 'backwards'}));
+        timers.push(setTimeout(finish, 650));
+        return;
+      }
+      root.addEventListener('pointerdown', skip, true);
+      addEventListener('keydown', skip, true);
+      board.querySelectorAll('.rh-band').forEach((b, k) => {
+        anims.push(b.animate([{transform: 'none'}, {transform: 'scale(1.03)', offset: .4}, {transform: 'none'}], {duration: 360, delay: k * 110, easing: 'ease-out'}));
+        b.querySelectorAll('.rh-tack').forEach(t => anims.push(t.animate([{transform: 'none'}, {transform: 'translateY(-7px) scale(1.3)', offset: .45}, {transform: 'none'}], {duration: 380, delay: k * 110, easing: 'ease-out'})));
+      });
+      stringEl.querySelectorAll('path').forEach(path => {
+        const len = Math.ceil(path.getTotalLength()) + 2;
+        path.style.strokeDasharray = `${len} ${len}`;
+        anims.push(path.animate([{strokeDashoffset: len}, {strokeDashoffset: 0}], {duration: 650, delay: 400, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'backwards'}));
+      });
+      const at = 1000, land = at + Math.round(380 * .7), base = 'translate(-50%,-50%) rotate(-9deg)';
+      anims.push(stampEl.animate([
+        {opacity: 0, transform: 'translate(-50%,-50%) rotate(-17deg) scale(2.4)', easing: 'cubic-bezier(.6,0,.95,.55)'},
+        {opacity: 1, transform: 'translate(-50%,-50%) rotate(-8deg) scale(.92)', offset: .7, easing: 'ease-out'},
+        {transform: 'translate(-50%,-50%) rotate(-9deg) scale(1.03)', offset: .86},
+        {opacity: 1, transform: base}], {duration: 380, delay: at, fill: 'backwards'}));
+      timers.push(setTimeout(() => {
+        anims.push(stage.animate([{transform: 'none'}, {transform: 'translateY(5px) scale(.993)'}, {transform: 'translateY(-1px)'}, {transform: 'none'}], {duration: 260, easing: 'ease-out'}));
+        bits = confetti(g.mistakes ? 50 : 72);
+        try { if (navigator.vibrate) navigator.vibrate(18); } catch (e) {}
+      }, land));
+      timers.push(setTimeout(finish, land + 950));
     });
   }
   function toast(m, ms = 1500) {
@@ -257,7 +382,9 @@ function mount(root, opts = {}) {
       if (g.solved.length === 4) {
         g.status = 'won';
         save();
-        await wait(650);
+        await wait(250);
+        if (!alive) return;
+        await celebrate();
         if (!alive) return;
         busy = false;
         meta();
@@ -395,7 +522,7 @@ function mount(root, opts = {}) {
     }
   }
   root.addEventListener('click', onClick);
-  const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); });
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { fit(); if (!party) drawString(); }); });
   ro.observe(board);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (alive) fit(); });
 
@@ -408,6 +535,7 @@ function mount(root, opts = {}) {
     state: () => store,
     destroy() {
       alive = false;
+      if (party) party(true);
       ro.disconnect();
       cancelAnimationFrame(raf);
       clearTimeout(tt);
