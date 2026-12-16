@@ -87,3 +87,18 @@
 .rh-file.prog{border-style:dashed}
 .rh-file.cur{box-shadow:0 0 0 3px var(--red)}
 .rh-key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px}
+
+/* The win: red string down both sides, the CASE CLOSED stamp, and the burst of paper scraps. */
+.rh-string{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
+.rh-string path{fill:none;stroke:var(--red);stroke-width:2;stroke-linecap:round}
+.rh-stamp{position:absolute;left:50%;top:50%;z-index:2;pointer-events:none;transform:translate(-50%,-50%) rotate(-9deg);mix-blend-mode:multiply}
+.rh-stamp.rh-set{opacity:.5;transition:opacity .8s ease .3s}
+.rh-stamp div{padding:10px 20px 9px;border:4px solid currentColor;border-radius:10px;outline:2px solid currentColor;outline-offset:4px;color:var(--red);text-align:center;text-transform:uppercase;font-family:var(--cond);filter:url(#rh-ink)}
+.rh-stamp b{display:block;font-size:clamp(34px,9.5vw,60px);line-height:.95;letter-spacing:.06em;white-space:nowrap}
+.rh-stamp small{display:block;margin-top:5px;font-size:clamp(12px,3vw,15px);font-weight:700;letter-spacing:.24em;white-space:nowrap}
+.rh-string[hidden],.rh-stamp[hidden]{display:none}
+.rh-defs{position:absolute;width:0;height:0;overflow:hidden}
+.rh-bits{position:fixed;inset:0;z-index:40;overflow:hidden;pointer-events:none;perspective:600px}
+.rh-bit{position:absolute;margin:-8px 0 0 -5px;border-radius:2px;box-shadow:0 1px 0 rgba(0,0,0,.18)}
+.rh-bit.rh-pin{width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 36% 34%,#ff9d90 0 2px,var(--red) 3.2px)}
+.rh-ring{position:absolute;width:260px;height:260px;border:3px solid var(--red);border-radius:50%;opacity:0}
