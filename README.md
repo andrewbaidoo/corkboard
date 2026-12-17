@@ -19,11 +19,14 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key and the launch date. |
 | `site/pages.js`, `site/pages.css` | The Daily, Leaderboard and Account pages, and today's tickets on the home page. |
 | `site/vendor/` | The Supabase client library (MIT licence), loaded only when a page needs it. |
+| `fonts/` | Barlow, Barlow Condensed and Permanent Marker, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares them; the licences sit beside the files. |
+| `privacy.html` | What the site keeps about players, who handles it, and how to download or delete it. |
 | `supabase/` | The database: `schema.sql`, and tests that run it on a local Postgres. |
 | `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Red Herring's wordplay groups. |
 | `favicon.svg`, `apple-touch-icon.png` | Browser tab and home-screen icons. |
 | `social.png` | Preview image shown when the link is shared. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
+| `CNAME` | The custom domain, `corkboard.games`, for GitHub Pages. |
 
 Practice progress is saved in each visitor's browser (`localStorage`), and also to their account once they sign in.
 
@@ -47,7 +50,11 @@ Then open http://localhost:8000.
 
 ## Publishing
 
-Upload the contents of this folder to any static host, for example GitHub Pages (a public repository with Pages turned on for the main branch), Netlify or Cloudflare Pages.
+The site is live at https://corkboard.games/, served by GitHub Pages from the main branch of this
+repository. The domain is registered at Namecheap, whose DNS points it at GitHub Pages (four A and four
+AAAA records for the bare domain, and `www` as a CNAME to `andrewbaidoo.github.io`).
+
+Any other static host works too, for example Netlify or Cloudflare Pages: upload the contents of this folder.
 
 ## Accounts, daily puzzles and leaderboards
 

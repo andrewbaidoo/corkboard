@@ -4,22 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Corkboard Word Games</title>
-<meta name="claude:search" content="Corkboard is a small website of original word puzzle games, styled as a corkboard with index cards, pushpins and red string. Red Herring asks you to sort sixteen words into four hidden groups of four; Knot hides four groups in twelve cards joined in a loop, so four cards belong to two groups. Both have saved progress and shareable results, with more games pinned up as coming soon. A daily word puzzle site in the spirit of connections-style games.">
-<meta name="description" content="Original word puzzles to play in your browser: Red Herring, where sixteen words hide four groups of four, and Knot, where four groups share cards in a loop.">
+<meta name="claude:search" content="Corkboard is a small website of original word puzzle games, styled as a corkboard with index cards, pushpins and red string. Red Herring asks you to sort sixteen words into four hidden groups of four; Knot hides four groups in twelve cards joined in a loop, so four cards belong to two groups. A new puzzle of each comes out every day with a leaderboard ranked by fewest mistakes; players can play as guests or sign in by email or Google, and the full archive stays free to play. A daily word puzzle site in the spirit of connections-style games.">
+<meta name="description" content="Original word puzzles to play in your browser: a new Red Herring and Knot every day, a leaderboard, and an archive of puzzles to play any time.">
+<link rel="canonical" href="https://corkboard.games/">
 <meta name="theme-color" content="#6a4427">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Corkboard">
 <meta property="og:title" content="Corkboard Word Games">
-<meta property="og:description" content="Original word puzzles to play in your browser: Red Herring and Knot.">
-<meta property="og:image" content="social.png">
+<meta property="og:description" content="Original word puzzles: a new Red Herring and Knot every day, plus an archive to play any time.">
+<meta property="og:url" content="https://corkboard.games/">
+<meta property="og:image" content="https://corkboard.games/social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/permanent-marker-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="games/red-herring.css">
 <link rel="stylesheet" href="games/knot.css">
 <link rel="stylesheet" href="site/pages.css">
@@ -267,7 +269,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
 <footer class="foot">
   <div class="foot-in">
     <a class="brand" href="#">Corkboard</a>
-    <nav aria-label="Footer"><a href="#">Games</a><a href="#daily" data-online>Daily</a><a href="#leaderboard" data-online>Leaderboard</a><a href="#red-herring">Red Herring</a><a href="#knot">Knot</a><a href="#account" data-online>Account</a></nav>
+    <nav aria-label="Footer"><a href="#">Games</a><a href="#daily" data-online>Daily</a><a href="#leaderboard" data-online>Leaderboard</a><a href="#red-herring">Red Herring</a><a href="#knot">Knot</a><a href="#account" data-online>Account</a><a href="privacy.html">Privacy</a></nav>
     <p>Progress is saved in this browser<span data-online>, and to your account when you sign in</span>. © <span id="yr">2026</span> Corkboard</p>
   </div>
 </footer>

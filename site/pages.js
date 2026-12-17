@@ -17,7 +17,7 @@ function frame(title, body, extra = '') {
   return `<div class="pg${extra}"><div class="pg-wrap"><div class="tape pg-tape"><h1>${title}</h1></div>${body}</div></div>`;
 }
 function offline(root) {
-  root.innerHTML = frame('Daily', `<div class="pg-card"><p>Daily puzzles, accounts and leaderboards live on the website.</p><p><a class="btn go" href="https://andrewbaidoo.github.io/corkboard/#daily">Open Corkboard online</a></p></div>`);
+  root.innerHTML = frame('Daily', `<div class="pg-card"><p>Daily puzzles, accounts and leaderboards live on the website.</p><p><a class="btn go" href="https://corkboard.games/#daily">Open Corkboard online</a></p></div>`);
   return {destroy() { root.innerHTML = ''; }};
 }
 
@@ -224,6 +224,12 @@ pages.account = {
         <p class="pg-err" data-ref="err" role="alert" hidden></p>
       </form>
       ${c.CONFIG.google ? `<p class="pg-or">or</p><button class="btn pg-google" type="button" data-act="google">Continue with Google</button>` : ''}`;
+    const confirmDialog = guest => `
+        <dialog class="pg-dialog" data-ref="confirm" aria-labelledby="acDelT">
+          <h2 id="acDelT">${guest ? 'Delete your guest data?' : 'Delete your account?'}</h2>
+          <p>${guest ? 'Your daily results as a guest will be gone for good, and you’ll start again as a new guest.' : 'Your name, daily results and saved progress will be gone for good.'} This can’t be undone.</p>
+          <div class="pg-actions"><button class="btn danger" type="button" data-act="really">Delete it</button><button class="btn" type="button" data-act="keep">${guest ? 'Keep it' : 'Keep my account'}</button></div>
+        </dialog>`;
     function draw() {
       if (!alive) return;
       const s = c.state, f = flash ? `<p class="pg-flash${flash.bad ? ' bad' : ''}" role="status">${esc(flash.text)}</p>` : '';
@@ -239,13 +245,15 @@ pages.account = {
         body.innerHTML = `${f}<div class="pg-card"><h2>Sign in</h2>
           <p>Keep your progress on every device and put your name on the leaderboards. We’ll email you a link to sign in, so there’s no password.</p>
           ${signInForm(false)}</div>
-          <p class="pg-small pg-center">No account needed to play. Daily puzzles work as a guest, and practice progress stays in this browser.</p>`;
+          <p class="pg-small pg-center">No account needed to play. Daily puzzles work as a guest, and practice progress stays in this browser. <a href="privacy.html">How your data is used</a></p>`;
         return;
       }
       if (s.user.guest) {
         body.innerHTML = `${f}<div class="pg-card"><h2>You’re playing as a guest</h2>
           <p>Your daily results are kept for this browser only and don’t appear on the leaderboard. Add your email to keep them, play on any device and get a name on the leaderboard.</p>
-          ${signInForm(true)}</div>`;
+          ${signInForm(true)}</div>
+        <p class="pg-small pg-center"><button class="pg-link" type="button" data-act="data">Download guest data</button> · <button class="pg-link" type="button" data-act="delete">Delete guest data</button> · <a href="privacy.html">Privacy</a></p>
+        ${confirmDialog(true)}`;
         return;
       }
       body.innerHTML = `${f}<div class="pg-card"><h2>Your account</h2>
@@ -257,16 +265,13 @@ pages.account = {
             <p class="pg-err" data-ref="err" role="alert" hidden></p>
           </form>
           <div class="pg-actions"><button class="btn" type="button" data-act="data">Download my data</button><button class="btn" type="button" data-act="out">Sign out</button></div>
+          <p class="pg-small" style="margin-top:14px"><a href="privacy.html">How your data is used</a></p>
         </div>
         <div class="pg-card pg-danger"><h2>Delete account</h2>
           <p>This removes your name, your daily results and your saved progress from Corkboard. Progress in this browser stays.</p>
           <button class="btn" type="button" data-act="delete">Delete my account</button>
         </div>
-        <dialog class="pg-dialog" data-ref="confirm" aria-labelledby="acDelT">
-          <h2 id="acDelT">Delete your account?</h2>
-          <p>Your name, daily results and saved progress will be gone for good. This can’t be undone.</p>
-          <div class="pg-actions"><button class="btn danger" type="button" data-act="really">Delete it</button><button class="btn" type="button" data-act="keep">Keep my account</button></div>
-        </dialog>`;
+        ${confirmDialog(false)}`;
     }
     const err = (msg) => { const e = body.querySelector('[data-ref="err"]'); if (e) { e.textContent = msg; e.hidden = !msg; } };
     async function lock(btn, fn) {
@@ -319,7 +324,8 @@ pages.account = {
         case 'keep': dlg.close(); break;
         case 'really':
           await lock(a, async () => {
-            try { await c.deleteAccount(); flash = {text: 'Your account is deleted.'}; }
+            const wasGuest = c.state.user && c.state.user.guest;
+            try { await c.deleteAccount(); flash = {text: wasGuest ? 'Your guest data is deleted.' : 'Your account is deleted.'}; }
             catch (x) { flash = {bad: true, text: x.message}; }
             if (dlg.open) dlg.close();
             draw();
