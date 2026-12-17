@@ -1,0 +1,14 @@
+{
+  "Magic Link": {
+    "file": "magic-link.html",
+    "subject": "Your Corkboard sign-in link"
+  },
+  "Confirm signup": {
+    "file": "confirm-signup.html",
+    "subject": "Confirm your email for Corkboard"
+  },
+  "Change Email Address": {
+    "file": "change-email.html",
+    "subject": "Confirm your email for Corkboard"
+  }
+}
