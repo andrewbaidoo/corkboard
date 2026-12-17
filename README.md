@@ -85,5 +85,11 @@ Mail to `hello@corkboard.games` is forwarded by Namecheap.
 
 ### Google sign-in
 
-Built in but switched off (`google: false` in `site/cloud.js`) until the Google provider is saved in
-Supabase.
+"Continue with Google" uses the OAuth client "Corkboard website" in the Google Cloud project Corkboard
+(`corkboard-518015`), published for any Google account and asking only for the basic scopes (email,
+profile, openid). Google sends players back to Supabase at
+`https://jeyvkqwwvushwuhtwcqo.supabase.co/auth/v1/callback`; Supabase's Google provider holds the client
+ID and secret. A guest who picks Google adds it to their guest account, so their results come along
+(this needs "Allow manual linking", which is on). If that Google account already has a Corkboard account,
+the site signs in to it instead, as the email form does for an email that is taken. To hide the button,
+set `google: false` in `site/cloud.js`.

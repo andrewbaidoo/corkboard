@@ -11,10 +11,11 @@ const CONFIG = {
   key: 'sb_publishable_1ho81wpLf0CipQ_xv74fsA_sm1wvRib',
   lib: 'site/vendor/supabase-2.120.1.js',
   launch: '2026-12-17',   // the day daily puzzle No. 1 went out; keep in step with private.settings in the database
-  google: false           // switch on once Google sign-in is set up in Supabase
+  google: true            // Google sign-in: set up in Google Cloud (project corkboard-518015) and Supabase
 };
 const AUTH_KEY = 'sb-jeyvkqwwvushwuhtwcqo-auth-token';
 const NEXT_KEY = 'corkboard-after-sign-in';
+const LINK_KEY = 'corkboard-linking-google';   // this tab just sent a guest off to add Google
 const GAMES = ['red-herring', 'knot'];
 
 let client = null, loading = null, pushTimer = 0;
@@ -63,6 +64,8 @@ function setUser(session) {
 
 function load() {
   if (loading) return loading;
+  let linking = false;
+  try { linking = sessionStorage.getItem(LINK_KEY) === '1'; sessionStorage.removeItem(LINK_KEY); } catch (e) {}
   if (isCallback()) {
     const p = new URLSearchParams(location.hash.slice(1));
     state.callback = p.get('error_description') ? {error: p.get('error_description').replace(/\+/g, ' '), code: p.get('error_code') || ''} : {ok: true};
@@ -72,6 +75,15 @@ function load() {
     client = window.supabase.createClient(CONFIG.url, CONFIG.key, {
       auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit'}
     });
+    // A guest tried to add a Google account that already has a Corkboard account of its own:
+    // sign in to that account instead, as the email form does for an email that is taken.
+    const cb = state.callback;
+    if (linking && cb && cb.error && /already|exist/i.test(cb.code + ' ' + cb.error)) {
+      state.callback = null;
+      const {error} = await client.auth.signInWithOAuth({provider: 'google', options: {redirectTo: location.origin + location.pathname}});
+      if (!error) return new Promise(() => {});   // on the way to Google
+      state.callback = {error: friendly(error), code: ''};
+    }
     const {data} = await client.auth.getSession();
     setUser(data.session);
     if (state.callback && state.callback.ok && !data.session) state.callback = {error: 'That sign-in link didn’t work. Send yourself a new one.'};
@@ -159,14 +171,20 @@ async function sendLink(email, next) {
   return {kept: false};
 }
 
+// Google: a guest adds it to their own account, so their results come along; anyone else signs in.
 async function google(next) {
   await load();
   try { localStorage.setItem(NEXT_KEY, next || 'account'); } catch (e) {}
   const opts = {redirectTo: location.origin + location.pathname};
-  const {error} = state.user && state.user.guest
+  const linking = !!(state.user && state.user.guest);
+  if (linking) try { sessionStorage.setItem(LINK_KEY, '1'); } catch (e) {}
+  const {error} = linking
     ? await client.auth.linkIdentity({provider: 'google', options: opts})
     : await client.auth.signInWithOAuth({provider: 'google', options: opts});
-  if (error) throw new Error(friendly(error));
+  if (error) {
+    try { sessionStorage.removeItem(LINK_KEY); } catch (e) {}
+    throw new Error(friendly(error));
+  }
 }
 
 async function signOut() {
