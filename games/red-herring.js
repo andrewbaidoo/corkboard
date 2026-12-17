@@ -163,9 +163,11 @@ function mount(root, opts = {}) {
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
   let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0, party = null;
   let D = null;   // the groups on the board: P[cur] in practice; in a daily case, each group arrives from the server once it is found
-  const label = () => daily ? `Daily No. ${daily.number}` : `No. ${cur + 1}`;
+  // Today's daily is "Red herring of the day"; an older one keeps its number.
+  const dayName = daily ? (daily.today ? 'Red herring of the day' : `Daily No. ${daily.number}`) : '';
+  const label = () => daily ? dayName : `No. ${cur + 1}`;
   if (daily) {
-    root.querySelector('.rh-nav').outerHTML = `<nav class="rh-nav" aria-label="Daily case"><a class="rh-chip rh-daychip" href="#daily">Daily No. ${daily.number}</a></nav>`;
+    root.querySelector('.rh-nav').outerHTML = `<nav class="rh-nav" aria-label="Daily case"><a class="rh-chip rh-daychip" href="#daily">${dayName}</a></nav>`;
     ref('after').innerHTML = `<button class="rh-btn rh-go" data-act="result" type="button">See result</button><a class="rh-btn" href="${daily.boardHref}">Leaderboard</a><a class="rh-btn" href="#daily">All dailies</a>`;
     act('next-close').outerHTML = `<a class="rh-btn" href="${daily.boardHref}">Leaderboard</a>`;
     root.querySelector('.rh-again').hidden = true;
@@ -549,7 +551,7 @@ function mount(root, opts = {}) {
 
   function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
   function openResult(s) {
-    const won = g.status === 'won', m = g.mistakes, name = daily ? `Daily case No. ${daily.number}` : `Case ${cur + 1}`;
+    const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Red herring of the day' : `Daily case No. ${daily.number}`) : `Case ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Great work!', 'Solid!', 'Phew!'][m] : 'Case unsolved';
     ref('rText').textContent = won
       ? (m ? `${name} solved with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} solved without a single mistake.`)
