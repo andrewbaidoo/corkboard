@@ -1,0 +1,415 @@
+-- Corkboard: accounts, daily puzzles checked on the server, and leaderboards.
+--
+-- Run this whole file in the Supabase SQL editor. It is safe to run again after changes.
+-- The daily puzzles' answers live in the private schema, which the site can't read. The site
+-- reaches them only through the functions in public, which check each guess on the server and
+-- send back only what the board may show. Daily puzzles are loaded separately and never kept
+-- in this public repository.
+
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+-- Settings: the day puzzle No. 1 goes out.
+create table if not exists private.settings (
+  id boolean primary key default true check (id),
+  launch_day date not null
+);
+insert into private.settings (launch_day) values (date '2027-01-01') on conflict (id) do nothing;
+alter table private.settings enable row level security;   -- no policies: only the database owner reads private tables
+
+create or replace function private.today() returns date
+language sql stable set search_path = '' as $$ select (now() at time zone 'utc')::date $$;
+
+create or replace function private.number(p_day date) returns int
+language sql stable set search_path = '' as $$ select p_day - launch_day + 1 from private.settings $$;
+
+-- Daily puzzles ----------------------------------------------------------------------------
+create table if not exists private.daily_puzzles (
+  game text not null check (game in ('red-herring', 'knot')),
+  day date not null,
+  groups jsonb not null,   -- [{"name": "...", "words": ["A", "B", "C", "D"]}, ... x4], easiest first (Red Herring) or in loop order (Knot)
+  board text[] not null,   -- the starting order of the cards
+  primary key (game, day)
+);
+alter table private.daily_puzzles enable row level security;
+
+create or replace function private.check_puzzle() returns trigger
+language plpgsql set search_path = '' as $$
+declare
+  ws text[];
+  n int;
+begin
+  if jsonb_typeof(new.groups) <> 'array' or jsonb_array_length(new.groups) <> 4 then
+    raise exception 'A puzzle needs 4 groups';
+  end if;
+  if exists (select 1 from jsonb_array_elements(new.groups) g
+             where coalesce(g ->> 'name', '') = '' or jsonb_typeof(g -> 'words') <> 'array' or jsonb_array_length(g -> 'words') <> 4) then
+    raise exception 'Each group needs a name and 4 words';
+  end if;
+  ws := array(select w from jsonb_array_elements(new.groups) g, jsonb_array_elements_text(g -> 'words') w);
+  if exists (select 1 from unnest(ws) w where w <> upper(w)) then
+    raise exception 'Words must be in capitals';
+  end if;
+  n := (select count(distinct w) from unnest(ws) w);
+  if new.game = 'red-herring' and n <> 16 then
+    raise exception 'Red Herring needs 16 different words';
+  end if;
+  if new.game = 'knot' then
+    if n <> 12 then
+      raise exception 'Knot needs 12 different words';
+    end if;
+    for k in 0..3 loop
+      if (select count(*) from jsonb_array_elements_text(new.groups -> k -> 'words') a
+          where new.groups -> ((k + 1) % 4) -> 'words' ? a) <> 1 then
+        raise exception 'Knot groups % and % must share exactly one word', k + 1, (k + 1) % 4 + 1;
+      end if;
+    end loop;
+    if exists (select 1 from jsonb_array_elements_text(new.groups -> 0 -> 'words') a where new.groups -> 2 -> 'words' ? a)
+       or exists (select 1 from jsonb_array_elements_text(new.groups -> 1 -> 'words') a where new.groups -> 3 -> 'words' ? a) then
+      raise exception 'Opposite Knot groups must not share a word';
+    end if;
+  end if;
+  if (select array_agg(w order by w) from unnest(new.board) w)
+     is distinct from (select array_agg(distinct w order by w) from unnest(ws) w) then
+    raise exception 'The board must hold each word exactly once';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists check_puzzle on private.daily_puzzles;
+create trigger check_puzzle before insert or update on private.daily_puzzles
+  for each row execute function private.check_puzzle();
+
+-- Display names ----------------------------------------------------------------------------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  display_name text not null check (display_name ~ '^[A-Za-z0-9][A-Za-z0-9 ._-]{1,22}[A-Za-z0-9]$'),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists profiles_name_key on public.profiles (lower(display_name));
+alter table public.profiles enable row level security;
+drop policy if exists "Names are public" on public.profiles;
+create policy "Names are public" on public.profiles for select to anon, authenticated using (true);
+revoke all on public.profiles from anon, authenticated;
+grant select on public.profiles to anon, authenticated;
+
+-- Words a display name may not contain. Add rows here to block them.
+create table if not exists private.blocked_words (word text primary key check (word = lower(word)));
+alter table private.blocked_words enable row level security;
+
+create or replace function private.random_name() returns text
+language sql volatile set search_path = '' as $$
+  select (array['Amber', 'Brisk', 'Clever', 'Dapper', 'Eager', 'Frosty', 'Gentle', 'Hidden', 'Jolly', 'Keen',
+                'Lucky', 'Mellow', 'Nimble', 'Quiet', 'Rapid', 'Sly', 'Swift', 'Tidy', 'Witty', 'Zesty'])[1 + floor(random() * 20)::int]
+      || ' ' ||
+         (array['Heron', 'Badger', 'Otter', 'Falcon', 'Fox', 'Hare', 'Owl', 'Robin', 'Wren', 'Lynx',
+                'Puffin', 'Stoat', 'Marten', 'Plover', 'Kestrel', 'Weasel', 'Beaver', 'Magpie', 'Raven', 'Finch'])[1 + floor(random() * 20)::int]
+      || ' ' || (10 + floor(random() * 90)::int)::text
+$$;
+
+-- Results ----------------------------------------------------------------------------------
+create table if not exists public.plays (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  game text not null,
+  day date not null,
+  ranked boolean not null,                    -- played on its own day, so it counts on the leaderboard
+  status text not null default 'play' check (status in ('play', 'won', 'lost')),
+  mistakes smallint not null default 0,
+  solved smallint[] not null default '{}',    -- group numbers found, in order
+  guesses jsonb not null default '[]',        -- one row of share-grid cells per guess
+  wrong text[] not null default '{}',         -- wrong guesses, so a repeat costs nothing
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  primary key (user_id, game, day),
+  foreign key (game, day) references private.daily_puzzles (game, day) on delete cascade
+);
+create index if not exists plays_by_puzzle on public.plays (game, day, status) where ranked;
+alter table public.plays enable row level security;
+drop policy if exists "Players see their own results" on public.plays;
+create policy "Players see their own results" on public.plays for select to authenticated using (user_id = (select auth.uid()));
+revoke all on public.plays from anon, authenticated;
+grant select on public.plays to authenticated;
+
+-- Practice progress (the open puzzle archive), kept so it follows a player between devices.
+create table if not exists public.saves (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  game text not null check (game in ('red-herring', 'knot')),
+  data jsonb not null check (pg_column_size(data) < 200000),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, game)
+);
+alter table public.saves enable row level security;
+drop policy if exists "Players keep their own saves" on public.saves;
+create policy "Players keep their own saves" on public.saves for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+revoke all on public.saves from anon, authenticated;
+grant select, insert, update, delete on public.saves to authenticated;
+
+-- The board as a player sees it ------------------------------------------------------------
+-- Cards stay while any of their groups is unsolved; in Knot a card in a solved group that is
+-- still needed for its second group is "tied".
+create or replace function private.state(p_game text, p_day date, p_uid uuid, p_result text default null)
+returns jsonb language plpgsql stable set search_path = '' as $$
+declare
+  pz private.daily_puzzles;
+  pl public.plays;
+  solved smallint[] := '{}';
+  board text[];
+  tied text[];
+  out jsonb;
+begin
+  select * into pz from private.daily_puzzles where game = p_game and day = p_day;
+  select * into pl from public.plays where user_id = p_uid and game = p_game and day = p_day;
+  if pl.user_id is not null then
+    solved := pl.solved;
+  end if;
+  board := array(select w from unnest(pz.board) with ordinality b(w, n)
+                 where exists (select 1 from generate_series(0, 3) k where not (k = any (solved)) and pz.groups -> k -> 'words' ? w)
+                 order by n);
+  tied := array(select w from unnest(board) w where exists (select 1 from unnest(solved) k where pz.groups -> k -> 'words' ? w));
+  out := jsonb_build_object(
+    'game', p_game,
+    'day', p_day,
+    'number', private.number(p_day),
+    'ranked', coalesce(pl.ranked, p_day >= private.today() - 1),
+    'status', coalesce(pl.status, 'play'),
+    'mistakes', coalesce(pl.mistakes, 0),
+    'board', to_jsonb(board),
+    'tied', to_jsonb(tied),
+    'solved', coalesce((select jsonb_agg(jsonb_build_object('i', k, 'name', pz.groups -> k ->> 'name', 'words', pz.groups -> k -> 'words') order by o)
+                        from unnest(solved) with ordinality s(k, o)), '[]'::jsonb),
+    'wrong', to_jsonb(coalesce(pl.wrong, '{}'::text[])));
+  if pl.status in ('won', 'lost') then
+    out := out || jsonb_build_object('groups', pz.groups, 'grid', pl.guesses);
+  end if;
+  if p_result is not null then
+    out := out || jsonb_build_object('result', p_result);
+  end if;
+  return out;
+end $$;
+
+-- What the site calls ----------------------------------------------------------------------
+-- Today's (or an earlier day's) puzzle, with this player's progress. A player's "today" can be a
+-- day either side of the date in London, so one day ahead is allowed.
+create or replace function public.get_daily(p_game text, p_day date) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_day > private.today() + 1 then
+    raise exception 'That puzzle isn''t out yet';
+  end if;
+  if not exists (select 1 from private.daily_puzzles where game = p_game and day = p_day) then
+    return null;
+  end if;
+  return private.state(p_game, p_day, auth.uid());
+end $$;
+
+-- The days with a daily puzzle so far, and how this player did on each.
+create or replace function public.daily_days(p_game text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'number', private.number(d.day),
+                                               'status', coalesce(pl.status, 'new'), 'mistakes', pl.mistakes) order by d.day desc), '[]'::jsonb)
+  from private.daily_puzzles d
+  left join public.plays pl on pl.game = d.game and pl.day = d.day and pl.user_id = auth.uid()
+  where d.game = p_game and d.day <= private.today() + 1 and d.day >= (select launch_day from private.settings)
+$$;
+
+-- Check one guess. Returns the board afterwards and a result: correct, one_away, wrong or already.
+create or replace function public.submit_guess(p_game text, p_day date, p_words text[]) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  pz private.daily_puzzles;
+  pl public.plays;
+  ws text[];
+  board text[];
+  open int[];
+  hit int;
+  best int;
+  key text;
+  cells jsonb;
+begin
+  if uid is null then
+    raise exception 'Sign in to play the daily puzzle';
+  end if;
+  if p_day > private.today() + 1 then
+    raise exception 'That puzzle isn''t out yet';
+  end if;
+  select * into pz from private.daily_puzzles where game = p_game and day = p_day;
+  if not found then
+    raise exception 'There is no puzzle for that day';
+  end if;
+  ws := array(select w from (select upper(trim(w)) as w, min(n) as n from unnest(p_words) with ordinality u(w, n) group by 1) s order by n);
+  if cardinality(ws) <> 4 then
+    raise exception 'Pick four different cards';
+  end if;
+
+  insert into public.plays (user_id, game, day, ranked)
+  values (uid, p_game, p_day, p_day >= private.today() - 1)
+  on conflict do nothing;
+  select * into pl from public.plays where user_id = uid and game = p_game and day = p_day for update;
+  if pl.status <> 'play' then
+    raise exception 'This puzzle is already finished';
+  end if;
+
+  board := array(select w from unnest(pz.board) w
+                 where exists (select 1 from generate_series(0, 3) k where not (k = any (pl.solved)) and pz.groups -> k -> 'words' ? w));
+  if not ws <@ board then
+    raise exception 'Those cards aren''t on the board';
+  end if;
+
+  key := array_to_string(array(select w from unnest(ws) w order by w), '|');
+  if key = any (pl.wrong) then
+    return private.state(p_game, p_day, uid, 'already');
+  end if;
+
+  -- The share grid's cells for this guess: each card's group, or k for a Knot card that sits in two.
+  cells := (select jsonb_agg(
+              case when p_game = 'knot' and (select count(*) from generate_series(0, 3) j where pz.groups -> j -> 'words' ? w) = 2
+                   then to_jsonb('k'::text)
+                   else to_jsonb((select min(j) from generate_series(0, 3) j where pz.groups -> j -> 'words' ? w)) end
+              order by n)
+            from unnest(ws) with ordinality u(w, n));
+
+  open := array(select k from generate_series(0, 3) k where not (k = any (pl.solved)));
+  hit := (select k from unnest(open) k where (select bool_and(pz.groups -> k -> 'words' ? w) from unnest(ws) w) limit 1);
+
+  if hit is not null then
+    update public.plays
+       set solved = solved || hit::smallint,
+           guesses = guesses || jsonb_build_array(cells),
+           status = case when cardinality(solved) = 3 then 'won' else 'play' end,
+           finished_at = case when cardinality(solved) = 3 then now() end
+     where user_id = uid and game = p_game and day = p_day;
+    return private.state(p_game, p_day, uid, 'correct');
+  end if;
+
+  best := (select max((select count(*) from unnest(ws) w where pz.groups -> k -> 'words' ? w)) from unnest(open) k);
+  update public.plays
+     set mistakes = mistakes + 1,
+         wrong = wrong || key,
+         guesses = guesses || jsonb_build_array(cells),
+         status = case when mistakes >= 3 then 'lost' else 'play' end,
+         finished_at = case when mistakes >= 3 then now() end
+   where user_id = uid and game = p_game and day = p_day;
+  return private.state(p_game, p_day, uid, case when best = 3 then 'one_away' else 'wrong' end);
+end $$;
+
+-- Leaderboards: named players only (guests have no display name), fewest mistakes first,
+-- equal mistakes share a place.
+create or replace function public.leaderboard(p_game text, p_day date) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with done as (
+    select pl.user_id, pr.display_name as name, pl.mistakes, pl.status
+    from public.plays pl
+    join public.profiles pr on pr.id = pl.user_id
+    where pl.game = p_game and pl.day = p_day and pl.ranked and pl.status <> 'play' and p_day <= private.today() + 1
+  ), won as (
+    select *, rank() over (order by mistakes) as place from done where status = 'won'
+  )
+  select jsonb_build_object(
+    'number', private.number(p_day),
+    'players', (select count(*) from done),
+    'solved', (select count(*) from won),
+    'top', coalesce((select jsonb_agg(jsonb_build_object('place', place, 'name', name, 'mistakes', mistakes) order by place, name)
+                     from (select * from won order by place, name limit 100) t), '[]'::jsonb),
+    'me', (select jsonb_build_object('place', place, 'mistakes', mistakes) from won where user_id = auth.uid()))
+$$;
+
+create or replace function public.leaderboard_all(p_game text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with per as (
+    select pl.user_id, pr.display_name as name,
+           count(*) filter (where pl.status = 'won') as solved,
+           count(*) filter (where pl.status = 'won' and pl.mistakes = 0) as perfect
+    from public.plays pl
+    join public.profiles pr on pr.id = pl.user_id
+    where pl.game = p_game and pl.ranked
+    group by pl.user_id, pr.display_name
+  ), ranked as (
+    select *, rank() over (order by perfect desc, solved desc) as place from per where solved > 0
+  )
+  select jsonb_build_object(
+    'players', (select count(*) from ranked),
+    'top', coalesce((select jsonb_agg(jsonb_build_object('place', place, 'name', name, 'solved', solved, 'perfect', perfect) order by place, name)
+                     from (select * from ranked order by place, name limit 100) t), '[]'::jsonb),
+    'me', (select jsonb_build_object('place', place, 'solved', solved, 'perfect', perfect) from ranked where user_id = auth.uid()))
+$$;
+
+-- Accounts ---------------------------------------------------------------------------------
+-- A signed-in player's name, made the first time it is asked for. Guests (anonymous sign-ins) have none.
+create or replace function public.my_profile() returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  p public.profiles;
+begin
+  if uid is null then
+    raise exception 'Not signed in';
+  end if;
+  if coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then
+    return jsonb_build_object('guest', true);
+  end if;
+  select * into p from public.profiles where id = uid;
+  while p.id is null loop
+    begin
+      insert into public.profiles (id, display_name) values (uid, private.random_name()) returning * into p;
+    exception when unique_violation then
+      select * into p from public.profiles where id = uid;   -- made by a call at the same moment, or the name was taken: try again
+    end;
+  end loop;
+  return jsonb_build_object('guest', false, 'name', p.display_name);
+end $$;
+
+create or replace function public.set_display_name(p_name text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  n text := regexp_replace(trim(p_name), '\s+', ' ', 'g');
+begin
+  if uid is null or coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then
+    raise exception 'Sign in to choose a name';
+  end if;
+  if n !~ '^[A-Za-z0-9][A-Za-z0-9 ._-]{1,22}[A-Za-z0-9]$' then
+    raise exception 'Use 3 to 24 letters, numbers, spaces, dots, dashes or underscores';
+  end if;
+  if exists (select 1 from private.blocked_words b where position(b.word in lower(n)) > 0) then
+    raise exception 'Please choose a different name';
+  end if;
+  perform public.my_profile();
+  begin
+    update public.profiles set display_name = n where id = uid;
+  exception when unique_violation then
+    raise exception 'That name is taken';
+  end;
+  return jsonb_build_object('guest', false, 'name', n);
+end $$;
+
+-- Everything stored about this player, as one file.
+create or replace function public.my_data() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'profile', (select to_jsonb(p) from public.profiles p where p.id = auth.uid()),
+    'daily_results', coalesce((select jsonb_agg(to_jsonb(pl) - 'user_id' order by pl.day, pl.game) from public.plays pl where pl.user_id = auth.uid()), '[]'::jsonb),
+    'practice_progress', coalesce((select jsonb_agg(to_jsonb(s) - 'user_id') from public.saves s where s.user_id = auth.uid()), '[]'::jsonb))
+$$;
+
+-- Delete the account and everything linked to it.
+create or replace function public.delete_my_account() returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in';
+  end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+
+-- Who may call what ------------------------------------------------------------------------
+revoke all on all functions in schema private from public, anon, authenticated;
+revoke all on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
+                       public.leaderboard(text, date), public.leaderboard_all(text), public.my_profile(),
+                       public.set_display_name(text), public.my_data(), public.delete_my_account()
+  from public, anon, authenticated;
+grant execute on function public.leaderboard(text, date), public.leaderboard_all(text) to anon, authenticated;
+grant execute on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
+                          public.my_profile(), public.set_display_name(text), public.my_data(), public.delete_my_account()
+  to authenticated;
