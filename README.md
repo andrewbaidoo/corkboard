@@ -21,8 +21,8 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `site/vendor/` | The Supabase client library (MIT licence), loaded only when a page needs it. |
 | `fonts/` | Barlow, Barlow Condensed and Permanent Marker, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares them; the licences sit beside the files. |
 | `privacy.html` | What the site keeps about players, who handles it, and how to download or delete it. |
-| `supabase/` | The database: `schema.sql`, and tests that run it on a local Postgres. |
-| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Red Herring's wordplay groups. |
+| `supabase/` | The database: `schema.sql`, tests that run it on a local Postgres, and the sign-in email templates in `emails/`. |
+| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Red Herring's wordplay groups. `tools/make_emails.py` writes the email templates. |
 | `favicon.svg`, `apple-touch-icon.png` | Browser tab and home-screen icons. |
 | `social.png` | Preview image shown when the link is shared. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
@@ -71,7 +71,19 @@ are loaded separately and are never committed to this public repository.
 Tests: `python3 supabase/test/test_db.py supabase/schema.sql` plays the database through on a local
 Postgres with stand-ins for Supabase's sign-in (see `supabase/test/stub.sql`).
 
-Still to do before email sign-in is open to everyone: Supabase's built-in email only reaches the project's
-own team, so sign-in links need an email service connected under Authentication, SMTP settings.
-Google sign-in is built in but switched off (`google: false` in `site/cloud.js`) until a Google
-OAuth client is set up in Supabase.
+### Email
+
+Sign-in emails come from `no-reply@corkboard.games` through Resend, sending from Ireland. Resend's
+Supabase integration put the SMTP settings into Supabase (Authentication, Emails, SMTP Settings); the
+domain's DKIM, return-path and DMARC records are in Namecheap's DNS. The branded templates live in
+`supabase/emails/`: `python3 tools/make_emails.py supabase/emails` writes them, and each one is pasted
+into Supabase under Authentication, Emails, Templates (`subjects.json` maps them to Supabase's names
+and subjects). Players who add an email as a guest get "Change email address"; first sign-ins get
+"Confirm sign up"; returning players get "Magic link". Resend's free plan sends up to 100 emails a day.
+
+Mail to `hello@corkboard.games` is forwarded by Namecheap.
+
+### Google sign-in
+
+Built in but switched off (`google: false` in `site/cloud.js`) until the Google provider is saved in
+Supabase.
