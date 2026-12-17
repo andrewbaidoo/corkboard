@@ -43,10 +43,12 @@ pages.tickets = function (el) {
     }
     el.innerHTML = GAMES.map(game => {
       const st = status && status[game], done = st && (st.status === 'won' || st.status === 'lost');
+      // The Red Herring ticket is named for the day; the Knot ticket keeps its number.
+      const title = game === 'red-herring' ? 'Red herring of the day' : NAME[game];
+      const no = game === 'red-herring' ? '' : `\n        <span class="t-no">Daily No. ${n}</span>`;
       return `<a class="ticket t-${game}" href="#${game}-daily">
         <i class="tack" aria-hidden="true"></i>
-        <span class="t-info"><span class="t-game">${NAME[game]}</span>
-        <span class="t-no">Daily No. ${n}</span>
+        <span class="t-info"><span class="t-game">${title}</span>${no}
         <span class="t-st ${st ? st.status : 'new'}">${esc(statusText(game, st))}</span></span>
         <span class="t-go">${done ? 'See your result' : st && st.status === 'play' ? `Finish today’s ${UNIT[game]}` : `Play today’s ${UNIT[game]}`}</span>
       </a>`;

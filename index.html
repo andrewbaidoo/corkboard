@@ -336,6 +336,7 @@ function unmountPage() {
 function dailyOpts(id, day) {
   return {
     number: cloud.dates.number(day),
+    today: day === cloud.dates.today(),
     saveKey: `${id}:${day}`,
     boardHref: `#leaderboard-${id}-${day}`,
     load: () => cloud.daily.get(id, day),
