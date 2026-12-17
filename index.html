@@ -22,6 +22,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="games/red-herring.css">
 <link rel="stylesheet" href="games/knot.css">
+<link rel="stylesheet" href="site/pages.css">
 <style>
 /* VOICE   a small website of word games: warm, playful, tidy
    IDEA    the corkboard in a games room: each game a pinned poster, new ideas on sticky notes, red string tying groups
@@ -51,9 +52,12 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
 .menu .pill{margin-left:8px;padding:0 18px;background:var(--red);color:#fff}
 .menu .pill:hover{background:#db3a33}
 .menu a,.menu .pl{flex:none}
+@media (max-width:900px){.menu .wider{display:none}}
 @media (max-width:640px){.menu .wide{display:none}}
+.offline [data-online]{display:none!important}
 @media (max-width:540px){.menu .pl{display:none}.menu .pill{margin-left:6px;padding:0 14px}}
-@media (max-width:380px){.bar-in{gap:8px}.brand{gap:7px;font-size:20px}.brand svg{width:18px;height:18px}.menu .pill{margin-left:4px;padding:0 11px}}
+@media (max-width:460px){.bar-in{gap:8px}.bar .brand{gap:7px;font-size:19px}.bar .brand svg{width:18px;height:18px}.menu .pill{margin-left:4px;padding:0 11px;font-size:15px}}
+@media (max-width:372px){.bar .brand span{display:none}.bar .brand svg{width:24px;height:24px}}
 </style>
 </head>
 <body>
@@ -64,9 +68,11 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
       <span>Corkboard</span>
     </a>
     <nav class="menu" aria-label="Site">
-      <a class="wide" href="#" data-nav="home">Games</a>
+      <a class="wide" href="#daily" data-nav="daily" data-online>Daily</a>
+      <a class="wider" href="#leaderboard" data-nav="leaderboard" data-online>Leaderboard</a>
       <a class="pill" href="#red-herring" data-nav="red-herring"><span class="pl">Play&nbsp;</span>Red Herring</a>
       <a class="pill" href="#knot" data-nav="knot"><span class="pl">Play&nbsp;</span>Knot</a>
+      <a class="acct" href="#account" data-nav="account" data-acct data-online aria-label="Sign in"></a>
     </nav>
   </div>
 </header>
@@ -132,8 +138,13 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
     <div class="inner">
       <div class="intro">
         <div class="tape"><h1>Corkboard</h1></div>
-        <p>Original word puzzles to solve in your browser. No sign-up, and your progress stays on this device.</p>
+        <p>Original word puzzles to solve in your browser. Play today’s daily puzzles, or work through the archive. No account needed.</p>
       </div>
+      <section class="today" aria-labelledby="todayT" data-online>
+        <h2 class="sub" id="todayT">Today’s puzzles</h2>
+        <div class="tickets" data-tickets></div>
+      </section>
+      <h2 class="sub" data-online>The archive</h2>
       <div class="shelf">
         <article class="poster" data-game="red-herring" aria-labelledby="rhName">
           <i class="tack tl" aria-hidden="true"></i><i class="tack tr" aria-hidden="true"></i>
@@ -243,6 +254,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
 </main>
 
 <main id="game" class="gamev" hidden><div id="stage"></div></main>
+<main id="page" class="pagev" hidden></main>
 
 <style>
 .foot{padding:0 max(16px,4vw);background:var(--wood);color:var(--wood-ink);box-shadow:inset 0 2px 0 var(--wood-hi)}
@@ -255,32 +267,44 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset
 <footer class="foot">
   <div class="foot-in">
     <a class="brand" href="#">Corkboard</a>
-    <nav aria-label="Footer"><a href="#">Games</a><a href="#red-herring">Red Herring</a><a href="#knot">Knot</a></nav>
-    <p>Progress is saved in this browser only. © <span id="yr">2026</span> Corkboard</p>
+    <nav aria-label="Footer"><a href="#">Games</a><a href="#daily" data-online>Daily</a><a href="#leaderboard" data-online>Leaderboard</a><a href="#red-herring">Red Herring</a><a href="#knot">Knot</a><a href="#account" data-online>Account</a></nav>
+    <p>Progress is saved in this browser<span data-online>, and to your account when you sign in</span>. © <span id="yr">2026</span> Corkboard</p>
   </div>
 </footer>
 
 <script src="games/red-herring.js"></script>
 <script src="games/knot.js"></script>
+<script src="site/cloud.js"></script>
+<script src="site/pages.js"></script>
 <script>
 {
 const site = window.Corkboard = window.Corkboard || {};
 site.games = site.games || {};
+site.pages = site.pages || {};
+const cloud = site.cloud || null;   // missing in the offline single-file edition
 const GAMES = ['red-herring', 'knot'];
 const OLD = {'common-thread': 'red-herring'}; // Red Herring was called Common Thread until December 2026; old links still work
 const KEYS = {'red-herring': 'red-herring-v1', knot: 'knot-v1'};
 const UNIT = {'red-herring': ['case', 'cases'], knot: ['knot', 'knots']};
+const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.3" r="3.9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.6 20c1.2-3.7 4-5.6 7.4-5.6s6.2 1.9 7.4 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const $ = s => document.querySelector(s);
-const homeV = $('#home'), gameV = $('#game'), stage = $('#stage');
-let ctl = null, ctlId = null, hot = {};
+const homeV = $('#home'), gameV = $('#game'), pageV = $('#page'), stage = $('#stage');
+let ctl = null, ctlId = null, ctlKey = null, pg = null, pgKey = null, hot = {}, stopTickets = null, signingIn = false;
+document.documentElement.classList.toggle('offline', !cloud);
 
 function parse() {
+  if (signingIn) return {view: 'page', name: 'account'};
   let h = location.hash.slice(1);
   for (const [old, id] of Object.entries(OLD)) if (h === old || h.startsWith(old + '-')) h = id + h.slice(old.length);
+  if (h === 'daily' || h === 'account') return {view: 'page', name: h};
+  const lb = h.match(/^leaderboard(?:-(red-herring|knot))?(?:-(\d{4}-\d\d-\d\d))?$/);
+  if (lb) return {view: 'page', name: 'leaderboard', game: lb[1] || 'red-herring', day: lb[2] || null};
   for (const id of GAMES) {
     if (h === id) return {view: 'game', id, n: null};
     const rest = h.startsWith(id + '-') ? h.slice(id.length + 1) : '';
     if (/^\d{1,3}$/.test(rest)) return {view: 'game', id, n: +rest};
+    const d = rest.match(/^daily(?:-(\d{4}-\d\d-\d\d))?$/);
+    if (d) return cloud ? {view: 'game', id, daily: d[1] || cloud.dates.today()} : {view: 'page', name: 'daily'};
   }
   return {view: 'home'};
 }
@@ -291,29 +315,69 @@ function mark(which) {
     else a.removeAttribute('aria-current');
   });
 }
+function show(view) {
+  homeV.hidden = view !== 'home';
+  gameV.hidden = view !== 'game';
+  pageV.hidden = view !== 'page';
+}
 function unmount() {
-  if (ctl) { hot[ctlId] = ctl.state(); ctl.destroy(); }
+  if (ctl) { const s = ctl.state(); if (s) hot[ctlId] = s; ctl.destroy(); }
   ctl = null;
   ctlId = null;
+  ctlKey = null;
+}
+function unmountPage() {
+  if (pg) pg.destroy();
+  pg = null;
+  pgKey = null;
+}
+function dailyOpts(id, day) {
+  return {
+    number: cloud.dates.number(day),
+    saveKey: `${id}:${day}`,
+    boardHref: `#leaderboard-${id}-${day}`,
+    load: () => cloud.daily.get(id, day),
+    guess: words => cloud.daily.guess(id, day, words),
+    lede: s => site.pages.lede(id, day, s),
+    note: s => site.pages.note(id, day, s)
+  };
 }
 function route() {
+  if (!signingIn && cloud && cloud.isCallback()) { location.reload(); return; }   // a sign-in link opened in a tab already showing the site
   const r = parse();
+  if (r.view !== 'home' && stopTickets) { stopTickets(); stopTickets = null; }
   if (r.view === 'game') {
-    homeV.hidden = true;
-    gameV.hidden = false;
-    mark(r.id);
-    const def = site.games[r.id];
-    if (ctl && ctlId === r.id) { if (r.n) ctl.go(r.n); return; }
+    unmountPage();
+    show('game');
+    mark(r.daily ? 'daily' : r.id);
+    const def = site.games[r.id], key = r.daily ? `${r.id}:${r.daily}` : r.id;
+    if (ctl && ctlKey === key) { if (r.n) ctl.go(r.n); return; }
     unmount();
     if (!def) { stage.innerHTML = '<p class="oops">This game didn’t load. Reload the page to try again.</p>'; return; }
     ctlId = r.id;
-    ctl = def.mount(stage, {caseIndex: r.n ? r.n - 1 : null, saved: hot[r.id], onCase: n => setHash(`${r.id}-${n}`)});
+    ctlKey = key;
+    ctl = def.mount(stage, r.daily ? {daily: dailyOpts(r.id, r.daily)} : {
+      caseIndex: r.n ? r.n - 1 : null, saved: hot[r.id],
+      onCase: n => setHash(`${r.id}-${n}`),
+      onSave: data => { if (cloud) cloud.queueSave(r.id, data); }
+    });
+    scrollTo(0, 0);
+  } else if (r.view === 'page') {
+    unmount();
+    stage.innerHTML = '';
+    show('page');
+    mark(r.name);
+    const key = JSON.stringify(r);
+    if (pg && pgKey === key) return;
+    unmountPage();
+    pgKey = key;
+    pg = site.pages[r.name] ? site.pages[r.name].mount(pageV, r) : null;
     scrollTo(0, 0);
   } else {
     unmount();
+    unmountPage();
     stage.innerHTML = '';
-    gameV.hidden = true;
-    homeV.hidden = false;
+    show('home');
     paint();
     mark('home');
     scrollTo(0, 0);
@@ -355,7 +419,28 @@ function paint() {
       ? `${count.won} of ${total} solved${bits.length ? ', ' + bits.join(', ') : ''}.`
       : `No ${many} tried yet.`;
   });
+  if (stopTickets) stopTickets();
+  stopTickets = cloud && site.pages.tickets ? site.pages.tickets($('[data-tickets]')) : null;
 }
+
+// The header's account button: a person when signed out or a guest, the first letter of the name when signed in.
+function acct() {
+  const a = $('[data-acct]'), s = cloud ? cloud.state : null;
+  if (!a || !s) return;
+  if (s.user && !s.user.guest && s.name) {
+    a.textContent = s.name.charAt(0).toUpperCase();
+    a.setAttribute('aria-label', `Your account, ${s.name}`);
+  } else {
+    a.innerHTML = PERSON;
+    a.setAttribute('aria-label', s.user ? (s.user.guest ? 'Account, playing as a guest' : 'Your account') : 'Sign in');
+  }
+}
+// Practice progress pulled from the account: redraw whatever shows it.
+site.onSynced = changed => {
+  changed.forEach(id => delete hot[id]);
+  if (ctl && ctlKey === ctlId && changed.includes(ctlId)) { ctl.destroy(); ctl = null; ctlKey = null; route(); }
+  else if (!homeV.hidden) paint();
+};
 
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#"]');
@@ -366,10 +451,28 @@ document.addEventListener('click', e => {
 addEventListener('hashchange', route);
 $('#yr').textContent = String(new Date().getFullYear());
 
-window.claude?.hot?.snapshot?.(() => (ctl ? {...hot, [ctlId]: ctl.state()} : hot));
+window.claude?.hot?.snapshot?.(() => { const s = ctl && ctl.state(); return s ? {...hot, [ctlId]: s} : hot; });
 function start(data) {
   hot = data && typeof data === 'object' ? data : {};
   for (const [old, id] of Object.entries(OLD)) if (hot[old] && !hot[id]) { hot[id] = hot[old]; delete hot[old]; }
+  if (cloud) {
+    acct();
+    cloud.on(acct);
+    if (cloud.isCallback()) {   // back from a sign-in link: finish signing in, then go where the player was headed
+      signingIn = true;
+      const done = cloud.load().catch(() => {});
+      route();
+      done.then(() => {
+        signingIn = false;
+        const to = cloud.state.callback && cloud.state.callback.error ? 'account' : cloud.afterSignIn();
+        if (to !== 'account') cloud.state.callback = null;
+        try { history.replaceState(null, '', location.pathname + location.search + '#' + to); } catch (e) {}
+        route();
+      });
+      return;
+    }
+    if (cloud.hasStoredSession()) cloud.load().catch(() => {});
+  }
   route();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

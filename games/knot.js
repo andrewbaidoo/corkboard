@@ -75,7 +75,7 @@ const TEMPLATE = `
       </nav>
       <button class="kn-chip kn-help" data-act="help" type="button" aria-label="How to play">?</button>
     </header>
-    <p class="kn-lede">Find four groups of four. The groups join in a loop, so four cards belong to two groups.</p>
+    <p class="kn-lede" data-ref="lede">Find four groups of four. The groups join in a loop, so four cards belong to two groups.</p>
     <div class="kn-stage">
       <div class="kn-toast" data-ref="toast" role="status" aria-live="polite"></div>
       <div class="kn-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
@@ -137,13 +137,29 @@ const TEMPLATE = `
 </div>`;
 
 function mount(root, opts = {}) {
+  // opts.daily, when set, plays a daily knot checked on the server: {number, load(), guess(words), lede(state), note(state), boardHref, saveKey}
+  const daily = opts.daily || null;
   root.innerHTML = TEMPLATE;
   const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
   const board = ref('board'), toastEl = ref('toast'), pins = [...root.querySelectorAll('.kn-pins i')];
   const howD = ref('how'), resD = ref('result'), filesD = ref('files');
   const ctx = document.createElement('canvas').getContext('2d');
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
-  let store = readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0;
+  let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0;
+  let D = null;        // the groups: P[cur] in practice; in a daily knot, each group arrives from the server once it is found
+  let tiedNow = [];    // daily knot in play: cards the server says are knots waiting for their second group
+  const label = () => daily ? `Daily No. ${daily.number}` : `No. ${cur + 1}`;
+  const complete = () => !!D && D.every(Boolean);
+  const tOf = () => { const t = {}; D.forEach(x => { if (x) x[1].forEach(w => { t[w] = (t[w] || 0) + 1; }); }); return t; };
+  const isKnot = w => complete() ? tOf()[w] === 2 : tiedNow.includes(w) || D.filter(x => x && x[1].includes(w)).length === 2;
+  if (daily) {
+    root.querySelector('.kn-nav').outerHTML = `<nav class="kn-nav" aria-label="Daily knot"><a class="kn-chip kn-daychip" href="#daily">Daily No. ${daily.number}</a></nav>`;
+    ref('after').innerHTML = `<button class="kn-btn kn-go" data-act="result" type="button">See the loop</button><a class="kn-btn" href="${daily.boardHref}">Leaderboard</a><a class="kn-btn" href="#daily">All dailies</a>`;
+    act('next-close').outerHTML = `<a class="kn-btn" href="${daily.boardHref}">Leaderboard</a>`;
+    root.querySelector('.kn-again').hidden = true;
+    howD.querySelector('.kn-small').textContent = 'Colours only tell the groups apart. A new daily knot comes out every day at midnight, the same for everyone.';
+    ref('rText').insertAdjacentHTML('afterend', '<p class="kn-note" data-ref="rNote" hidden></p>');
+  }
 
   function game(i) {
     let x = store.games[i + 1];
@@ -151,8 +167,22 @@ function mount(root, opts = {}) {
     if (x.status === 'lost' && x.found.length < 4) { x.found.push(...[0, 1, 2, 3].filter(k => !x.found.includes(k))); x.order = []; }
     return x;
   }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
-  const usedCount = w => g.found.filter(k => P[cur][k][1].includes(w)).length;
+  function dailySaves() { try { const s = JSON.parse(localStorage.getItem('corkboard-daily-v1')); return s && typeof s === 'object' ? s : {}; } catch (e) { return {}; } }
+  function save() {
+    if (!daily) {
+      try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+      if (opts.onSave) opts.onSave(store);
+      return;
+    }
+    if (!g) return;
+    const all = dailySaves();
+    delete all[daily.saveKey];
+    all[daily.saveKey] = {order: g.order};
+    const keys = Object.keys(all);
+    keys.slice(0, Math.max(0, keys.length - 14)).forEach(k => delete all[k]);
+    try { localStorage.setItem('corkboard-daily-v1', JSON.stringify(all)); } catch (e) {}
+  }
+  const usedCount = w => g.found.filter(k => D[k] && D[k][1].includes(w)).length;
 
   function fit() {
     const cards = board.querySelectorAll('.kn-card');
@@ -167,15 +197,16 @@ function mount(root, opts = {}) {
     });
   }
   function bandHTML(k, isNew) {
-    const [name, words] = P[cur][k], t = totals(cur);
-    const list = words.map(w => t[w] === 2 ? `<em>${w}</em>` : w).join(', ');
+    const [name, words] = D[k];
+    const list = words.map(w => isKnot(w) ? `<em>${w}</em>` : w).join(', ');
     return `<div class="kn-band kn-l${k + 1}${isNew ? ' kn-fresh' : ''}" role="group" aria-label="${name}: ${words.join(', ')}"><svg class="kn-thread" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3Q50 13 100 3"/></svg><i class="kn-tack" aria-hidden="true"></i><i class="kn-tack kn-r" aria-hidden="true"></i><b>${name}</b><span>${list}</span></div>`;
   }
   function render(newBand = -1, newlyTied = []) {
-    const t = totals(cur);
+    if (!g) return;
+    const t = complete() ? tOf() : null;
     board.innerHTML = g.found.map(k => bandHTML(k, k === newBand)).join('') +
       g.order.map(w => {
-        const tied = t[w] === 2 && usedCount(w) === 1;
+        const tied = t ? t[w] === 2 && usedCount(w) === 1 : tiedNow.includes(w);
         const cls = 'kn-card' + (tied ? ' kn-tied' : '') + (newlyTied.includes(w) ? ' kn-new' : '');
         return `<button type="button" class="${cls}" data-w="${w}" aria-pressed="${sel.includes(w)}" aria-label="${w}${tied ? ', knot, belongs to one more group' : ''}"><span>${w}</span>${tied ? BADGE : ''}</button>`;
       }).join('');
@@ -183,15 +214,16 @@ function mount(root, opts = {}) {
     meta();
   }
   function meta() {
-    const done = g.status !== 'play', left = 4 - g.mistakes;
+    const done = !!g && g.status !== 'play', left = 4 - (g ? g.mistakes : 0);
     pins.forEach((p, k) => p.classList.toggle('kn-gone', k >= left));
     ref('mleft').textContent = String(left);
     ref('play').hidden = done;
     ref('after').hidden = !done;
-    act('submit').disabled = busy || sel.length !== 4;
-    act('deselect').disabled = busy || !sel.length;
-    act('shuffle').disabled = busy;
+    act('submit').disabled = !g || busy || sel.length !== 4;
+    act('deselect').disabled = !g || busy || !sel.length;
+    act('shuffle').disabled = !g || busy;
     const f = act('files');
+    if (!f) return;
     f.textContent = `No. ${cur + 1} ▾`;
     f.setAttribute('aria-label', `Knot ${cur + 1} of ${P.length}, choose a knot`);
   }
@@ -220,20 +252,124 @@ function mount(root, opts = {}) {
     tt = setTimeout(() => toastEl.classList.remove('kn-show'), ms);
   }
 
-  async function solve(k) {
-    const gs = groupsOf(cur), t = totals(cur), after = g.found.concat(k);
-    const leaving = gs[k].filter(w => after.filter(j => gs[j].includes(w)).length >= t[w]);
-    const newlyTied = gs[k].filter(w => t[w] === 2 && !leaving.includes(w));
+  async function solve(k, s) {
+    const words = D[k][1];
+    let leaving, newlyTied;
+    if (complete()) {
+      const gs = D.map(x => x[1]), t = tOf(), after = g.found.concat(k);
+      leaving = words.filter(w => after.filter(j => gs[j].includes(w)).length >= t[w]);
+      newlyTied = words.filter(w => t[w] === 2 && !leaving.includes(w));
+    } else {   // a daily knot in play: the server's board says which cards stay
+      leaving = words.filter(w => !s.board.includes(w));
+      newlyTied = s.tied.filter(w => !tiedNow.includes(w));
+      tiedNow = s.tied.slice();
+    }
     board.querySelectorAll('.kn-card').forEach(el => { if (leaving.includes(el.dataset.w)) el.classList.add('kn-out'); });
     await wait(240);
     if (!alive) return;
     g.found.push(k);
     g.order = g.order.filter(w => !leaving.includes(w));
-    sel = sel.filter(w => !gs[k].includes(w));
+    sel = sel.filter(w => !words.includes(w));
     flip(() => render(k, newlyTied));
     save();
   }
+  // Daily knots: the server holds the answers, checks each guess and hands back the board afterwards.
+  function known(s) {
+    s.solved.forEach(x => { D[x.i] = [x.name, x.words]; });
+    if (s.groups) s.groups.forEach((x, k) => { D[k] = [x.name, x.words]; });
+  }
+  function wait4(msg, retry) {
+    board.innerHTML = `<div class="kn-wait"><p>${String(msg).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}</p>${retry ? '<button class="kn-btn" data-act="retry" type="button">Try again</button>' : ''}</div>`;
+  }
+  async function loadDaily() {
+    g = null;
+    sel = [];
+    D = [null, null, null, null];
+    tiedNow = [];
+    meta();
+    wait4('Fetching the knot…');
+    let s;
+    try { s = await daily.load(); } catch (e) { if (alive) wait4(e.message, true); return; }
+    if (!alive) return;
+    if (!s) { wait4('There’s no daily knot for this day.'); return; }
+    known(s);
+    tiedNow = s.tied.slice();
+    const mine = (dailySaves()[daily.saveKey] || {}).order;
+    const order = Array.isArray(mine) && mine.length === s.board.length && s.board.every(w => mine.includes(w)) ? mine.slice() : s.board.slice();
+    g = {order, found: s.solved.map(x => x.i), mistakes: s.mistakes, guesses: s.grid || [], wrong: s.wrong.slice(), status: s.status};
+    if (g.status === 'lost' && complete()) { g.found.push(...[0, 1, 2, 3].filter(k => !g.found.includes(k))); g.order = []; }
+    ref('lede').textContent = daily.lede(s);
+    render();
+  }
+  async function submitDaily() {
+    if (busy || !g || sel.length !== 4 || g.status !== 'play') return;
+    const key = sel.slice().sort().join('|');
+    if (g.wrong.includes(key)) { toast('Already guessed!'); return; }
+    busy = true;
+    meta();
+    const req = daily.guess(sel.slice()).then(s => ({s}), e => ({e}));
+    const els = [...board.querySelectorAll('.kn-card')].filter(el => sel.includes(el.dataset.w));
+    els.forEach((el, k) => setTimeout(() => el.classList.add('kn-hop'), reduced() ? 0 : k * 90));
+    await wait(els.length * 90 + 300);
+    const {s, e} = await req;
+    if (!alive) return;
+    els.forEach(el => el.classList.remove('kn-hop'));
+    if (e || !s) { toast(e ? e.message : 'Something went wrong. Try again.', 3200); busy = false; meta(); return; }
+    if (s.result === 'already') { g.wrong.push(key); toast('Already guessed!'); busy = false; meta(); return; }
+    known(s);
+    if (s.result === 'correct') {
+      const first = g.found.length === 0;
+      await solve(s.solved[s.solved.length - 1].i, s);
+      if (!alive) return;
+      if (s.status === 'won') {
+        g.status = 'won';
+        g.guesses = s.grid || [];
+        save();
+        await wait(650);
+        if (!alive) return;
+        busy = false;
+        meta();
+        openResult(s);
+        return;
+      }
+      if (first) toast('Knots stay for their second group', 2400);
+    } else {
+      g.wrong = s.wrong.slice();
+      g.mistakes = s.mistakes;
+      els.forEach(el => el.classList.add('kn-shake'));
+      if (s.result === 'one_away') toast('One away…');
+      await wait(400);
+      if (!alive) return;
+      els.forEach(el => el.classList.remove('kn-shake'));
+      if (s.status === 'lost') {
+        g.status = 'lost';
+        g.guesses = s.grid || [];
+        sel = [];
+        save();
+        board.querySelectorAll('.kn-card').forEach(c => c.setAttribute('aria-pressed', 'false'));
+        meta();
+        await wait(600);
+        for (const k of [0, 1, 2, 3].filter(k => !g.found.includes(k) && D[k])) {
+          if (!alive) return;
+          await solve(k);
+          await wait(420);
+        }
+        if (!alive) return;
+        await wait(300);
+        if (!alive) return;
+        busy = false;
+        meta();
+        openResult(s);
+        return;
+      }
+    }
+    busy = false;
+    save();
+    meta();
+  }
+
   async function submit() {
+    if (daily) return submitDaily();
     if (busy || sel.length !== 4 || g.status !== 'play') return;
     const key = sel.slice().sort().join('|');
     if (g.wrong.includes(key)) { toast('Already guessed!'); return; }
@@ -245,7 +381,7 @@ function mount(root, opts = {}) {
     if (!alive) return;
     els.forEach(el => el.classList.remove('kn-hop'));
     g.guesses.push(sel.slice());
-    const gs = groupsOf(cur), open = [0, 1, 2, 3].filter(k => !g.found.includes(k));
+    const gs = D.map(x => x[1]), open = [0, 1, 2, 3].filter(k => !g.found.includes(k));
     const hit = open.find(k => gs[k].every(w => sel.includes(w)));
     if (hit !== undefined) {
       const first = g.found.length === 0;
@@ -299,23 +435,29 @@ function mount(root, opts = {}) {
 
   function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
   function ringHTML() {
-    const gs = groupsOf(cur), t = totals(cur), names = P[cur].map(x => x[0]);
+    const gs = D.map(x => x[1]), t = tOf(), names = D.map(x => x[0]);
     const knot = (a, b) => gs[a].find(w => gs[b].includes(w));
     const cat = k => `<div class="kn-rc kn-l${k + 1}"><b>${names[k]}</b><span>${gs[k].filter(w => t[w] === 1).join(', ')}</span></div>`;
     const kc = w => `<div class="kn-rk"><i class="kn-tack" aria-hidden="true"></i>${w}</div>`;
-    const label = names.map((n, k) => `${n}: ${gs[k].join(', ')}`).join('; ');
-    return `<div class="kn-ring" role="img" aria-label="The loop. ${label}"><svg class="kn-loop" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="16.7" y="16.7" width="66.6" height="66.6"/></svg>${kc(knot(3, 0))}${cat(0)}${kc(knot(0, 1))}${cat(3)}<div class="kn-rmid" aria-hidden="true">No. ${cur + 1}</div>${cat(1)}${kc(knot(2, 3))}${cat(2)}${kc(knot(1, 2))}</div>`;
+    const said = names.map((n, k) => `${n}: ${gs[k].join(', ')}`).join('; ');
+    return `<div class="kn-ring" role="img" aria-label="The loop. ${said}"><svg class="kn-loop" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="16.7" y="16.7" width="66.6" height="66.6"/></svg>${kc(knot(3, 0))}${cat(0)}${kc(knot(0, 1))}${cat(3)}<div class="kn-rmid" aria-hidden="true">${label()}</div>${cat(1)}${kc(knot(2, 3))}${cat(2)}${kc(knot(1, 2))}</div>`;
   }
   function rowCells(words) {
-    const t = totals(cur), gs = groupsOf(cur);
+    if (daily) return words;   // a daily knot's guesses come from the server as share-grid cells already
+    const t = tOf(), gs = D.map(x => x[1]);
     return words.map(w => t[w] === 2 ? 'k' : String(gs.findIndex(gr => gr.includes(w))));
   }
-  function openResult() {
-    const won = g.status === 'won', m = g.mistakes;
+  function openResult(s) {
+    const won = g.status === 'won', m = g.mistakes, name = daily ? `Daily knot No. ${daily.number}` : `Knot ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Great work!', 'Solid!', 'Phew!'][m] : 'Still tied';
     ref('rText').textContent = won
-      ? (m ? `Knot ${cur + 1} untied with ${m} mistake${m > 1 ? 's' : ''}.` : `Knot ${cur + 1} untied without a single mistake.`)
-      : `Knot ${cur + 1} held this time. Here is how the loop fits together.`;
+      ? (m ? `${name} untied with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} untied without a single mistake.`)
+      : `${name} held this time. Here is how the loop fits together.`;
+    if (daily) {
+      const note = ref('rNote'), html = daily.note(s || null);
+      note.innerHTML = html || '';
+      note.hidden = !html;
+    }
     ref('ring').innerHTML = ringHTML();
     ref('rows').innerHTML = g.guesses.map(r => `<div>${rowCells(r).map(c => c === 'k' ? '<i class="kn-kt"></i>' : `<i class="kn-l${+c + 1}"></i>`).join('')}</div>`).join('');
     act('copy').textContent = 'Copy result';
@@ -336,9 +478,10 @@ function mount(root, opts = {}) {
     show(filesD);
   }
   function go(i, first) {
-    if (busy) return;
+    if (busy || daily) return;
     cur = (i + P.length) % P.length;
     store.current = cur;
+    D = P[cur];
     g = game(cur);
     sel = [];
     render();
@@ -346,7 +489,7 @@ function mount(root, opts = {}) {
     if (opts.onCase) opts.onCase(cur + 1, !!first);
   }
   function replay() {
-    if (busy) return;
+    if (busy || daily) return;
     store.games[cur + 1] = fresh(cur, true);
     g = store.games[cur + 1];
     sel = [];
@@ -354,7 +497,7 @@ function mount(root, opts = {}) {
     save();
   }
   function pick(c) {
-    if (busy || g.status !== 'play') return;
+    if (busy || !g || g.status !== 'play') return;
     const w = c.dataset.w, k = sel.indexOf(w);
     if (k > -1) sel.splice(k, 1);
     else if (sel.length < 4) sel.push(w);
@@ -363,7 +506,7 @@ function mount(root, opts = {}) {
     meta();
   }
   async function copy(btn) {
-    const text = `Knot No. ${cur + 1}\n` + g.guesses.map(r => rowCells(r).map(c => c === 'k' ? KNOT : EMO[+c]).join('')).join('\n');
+    const text = `Knot ${daily ? `Daily No. ${daily.number}` : `No. ${cur + 1}`}\n` + g.guesses.map(r => rowCells(r).map(c => c === 'k' ? KNOT : EMO[+c]).join('')).join('\n');
     const box = ref('copyBox');
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
@@ -392,13 +535,14 @@ function mount(root, opts = {}) {
       case 'files': openFiles(); break;
       case 'help': show(howD); break;
       case 'submit': submit(); break;
+      case 'retry': loadDaily(); break;
       case 'shuffle':
-        if (!busy && g.status === 'play') { flip(() => { shuffle(g.order); render(); }); save(); }
+        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }); save(); }
         break;
       case 'deselect':
-        if (!busy) { sel = []; board.querySelectorAll('.kn-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
+        if (!busy && g) { sel = []; board.querySelectorAll('.kn-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
         break;
-      case 'result': if (!busy) openResult(); break;
+      case 'result': if (!busy && g) openResult(); break;
       case 'again': replay(); break;
       case 'copy': copy(a); break;
       case 'next-close': resD.close(); go(cur + 1); break;
@@ -411,12 +555,15 @@ function mount(root, opts = {}) {
   ro.observe(board);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (alive) fit(); });
 
-  let first = Number.isInteger(opts.caseIndex) ? opts.caseIndex : store.current;
-  if (!(first >= 0 && first < P.length)) first = 0;
-  go(first, true);
+  if (daily) loadDaily();
+  else {
+    let first = Number.isInteger(opts.caseIndex) ? opts.caseIndex : store.current;
+    if (!(first >= 0 && first < P.length)) first = 0;
+    go(first, true);
+  }
 
   return {
-    go(n) { if (Number.isInteger(n) && n >= 1 && n <= P.length && n - 1 !== cur) go(n - 1); },
+    go(n) { if (!daily && Number.isInteger(n) && n >= 1 && n <= P.length && n - 1 !== cur) go(n - 1); },
     state: () => store,
     destroy() {
       alive = false;
