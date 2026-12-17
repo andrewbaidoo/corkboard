@@ -11,17 +11,21 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The site: header, home page, footer and the page switching (`#red-herring`, `#red-herring-7`, `#knot`, `#knot-3`). |
+| `index.html` | The site: header, home page, footer and the page switching (`#red-herring`, `#red-herring-7`, `#knot`, `#knot-3`, `#red-herring-daily`, `#knot-daily-2026-12-20`, `#daily`, `#leaderboard`, `#account`). |
 | `games/red-herring.js` | The Red Herring game and its 40 puzzles. |
 | `games/red-herring.css` | Styles for Red Herring. |
 | `games/knot.js` | The Knot game and its 20 puzzles. |
 | `games/knot.css` | Styles for Knot. |
+| `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key and the launch date. |
+| `site/pages.js`, `site/pages.css` | The Daily, Leaderboard and Account pages, and today's tickets on the home page. |
+| `site/vendor/` | The Supabase client library (MIT licence), loaded only when a page needs it. |
+| `supabase/` | The database: `schema.sql`, and tests that run it on a local Postgres. |
 | `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Red Herring's wordplay groups. |
 | `favicon.svg`, `apple-touch-icon.png` | Browser tab and home-screen icons. |
 | `social.png` | Preview image shown when the link is shared. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
 
-Progress is saved in each visitor's browser (`localStorage`), so there are no accounts and no server.
+Practice progress is saved in each visitor's browser (`localStorage`), and also to their account once they sign in.
 
 Red Herring was called Common Thread until December 2026. Old `#common-thread` links still open it, and progress saved under the old name (`common-thread-v1`) carries over.
 
@@ -45,10 +49,22 @@ Then open http://localhost:8000.
 
 Upload the contents of this folder to any static host, for example GitHub Pages (a public repository with Pages turned on for the main branch), Netlify or Cloudflare Pages.
 
-## Accounts, daily puzzles and leaderboards (in progress)
+## Accounts, daily puzzles and leaderboards
 
-The database lives in a Supabase project. `supabase/schema.sql` creates it and is safe to run again
-in the Supabase SQL editor. Daily puzzles are checked on the server: their answers sit in a private
-schema the site can't read, and are loaded separately, never committed to this public repository.
-`python3 supabase/test/test_db.py supabase/schema.sql` plays the whole thing through on a local
+A new Red Herring case and a new Knot come out every day at midnight (the player's own time), the same for
+everyone. Anyone can play them as a guest; signing in with an emailed link puts a name on the leaderboard,
+keeps results on every device, and syncs practice progress. Each day's leaderboard ranks players who
+finished on the day by fewest mistakes, and equal mistakes share a place.
+
+The database is a Supabase project. `supabase/schema.sql` creates it and is safe to run again in the
+Supabase SQL editor. Daily puzzles are checked on the server: their answers sit in a private schema the
+site can't read, reached only through functions that check one guess at a time. The puzzles themselves
+are loaded separately and are never committed to this public repository.
+
+Tests: `python3 supabase/test/test_db.py supabase/schema.sql` plays the database through on a local
 Postgres with stand-ins for Supabase's sign-in (see `supabase/test/stub.sql`).
+
+Still to do before email sign-in is open to everyone: Supabase's built-in email only reaches the project's
+own team, so sign-in links need an email service connected under Authentication, SMTP settings.
+Google sign-in is built in but switched off (`google: false` in `site/cloud.js`) until a Google
+OAuth client is set up in Supabase.

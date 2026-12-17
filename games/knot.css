@@ -106,3 +106,10 @@
 .kn-file.prog{border-style:dashed}
 .kn-file.cur{box-shadow:0 0 0 3px var(--red)}
 .kn-key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px}
+/* Daily knots */
+a.kn-btn,a.kn-chip{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.kn-daychip{font-weight:700}
+.kn-wait{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:min(50vw,240px);padding:24px;border-radius:8px;background:color-mix(in srgb,var(--paper) 55%,transparent);color:var(--pi);text-align:center;font-weight:600}
+.kn-wait p{max-width:36ch;margin:0}
+.kn-note{margin:-4px 0 14px;padding:10px 14px;border-radius:8px;background:color-mix(in srgb,var(--l1) 45%,var(--paper));font-size:15px}
+.kn-note a{color:inherit;font-weight:600;text-underline-offset:3px}

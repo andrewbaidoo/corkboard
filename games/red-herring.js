@@ -86,7 +86,7 @@ const TEMPLATE = `
       </nav>
       <button class="rh-chip rh-help" data-act="help" type="button" aria-label="How to play">?</button>
     </header>
-    <p class="rh-lede">Find four groups of four with a common thread.</p>
+    <p class="rh-lede" data-ref="lede">Find four groups of four with a common thread.</p>
     <div class="rh-stage">
       <div class="rh-toast" data-ref="toast" role="status" aria-live="polite"></div>
       <div class="rh-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
@@ -152,6 +152,8 @@ const TEMPLATE = `
 </div>`;
 
 function mount(root, opts = {}) {
+  // opts.daily, when set, plays a daily case checked on the server: {number, load(), guess(words), lede(state), note(state), boardHref, saveKey}
+  const daily = opts.daily || null;
   root.innerHTML = TEMPLATE;
   const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
   const board = ref('board'), toastEl = ref('toast'), pins = [...root.querySelectorAll('.rh-pins i')];
@@ -159,7 +161,17 @@ function mount(root, opts = {}) {
   const howD = ref('how'), resD = ref('result'), filesD = ref('files');
   const ctx = document.createElement('canvas').getContext('2d');
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
-  let store = readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0, party = null;
+  let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0, party = null;
+  let D = null;   // the groups on the board: P[cur] in practice; in a daily case, each group arrives from the server once it is found
+  const label = () => daily ? `Daily No. ${daily.number}` : `No. ${cur + 1}`;
+  if (daily) {
+    root.querySelector('.rh-nav').outerHTML = `<nav class="rh-nav" aria-label="Daily case"><a class="rh-chip rh-daychip" href="#daily">Daily No. ${daily.number}</a></nav>`;
+    ref('after').innerHTML = `<button class="rh-btn rh-go" data-act="result" type="button">See result</button><a class="rh-btn" href="${daily.boardHref}">Leaderboard</a><a class="rh-btn" href="#daily">All dailies</a>`;
+    act('next-close').outerHTML = `<a class="rh-btn" href="${daily.boardHref}">Leaderboard</a>`;
+    root.querySelector('.rh-again').hidden = true;
+    howD.querySelector('.rh-small').textContent = 'A new daily case comes out every day at midnight, the same for everyone.';
+    ref('rText').insertAdjacentHTML('afterend', '<p class="rh-note" data-ref="rNote" hidden></p>');
+  }
 
   function game(i) {
     let x = store.games[i + 1];
@@ -167,7 +179,21 @@ function mount(root, opts = {}) {
     if (x.status === 'lost' && x.solved.length < 4) { x.solved.push(...[0, 1, 2, 3].filter(k => !x.solved.includes(k))); x.order = []; }
     return x;
   }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+  function dailySaves() { try { const s = JSON.parse(localStorage.getItem('corkboard-daily-v1')); return s && typeof s === 'object' ? s : {}; } catch (e) { return {}; } }
+  function save() {
+    if (!daily) {
+      try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+      if (opts.onSave) opts.onSave(store);
+      return;
+    }
+    if (!g) return;
+    const all = dailySaves();
+    delete all[daily.saveKey];
+    all[daily.saveKey] = {order: g.order};
+    const keys = Object.keys(all);
+    keys.slice(0, Math.max(0, keys.length - 14)).forEach(k => delete all[k]);
+    try { localStorage.setItem('corkboard-daily-v1', JSON.stringify(all)); } catch (e) {}
+  }
 
   function fit() {
     const cards = board.querySelectorAll('.rh-card');
@@ -182,31 +208,33 @@ function mount(root, opts = {}) {
     });
   }
   function bandHTML(k, isNew) {
-    const [name, words] = P[cur][k];
+    const [name, words] = D[k];
     return `<div class="rh-band rh-l${k + 1}${isNew ? ' rh-fresh' : ''}" role="group" aria-label="${name}: ${words.join(', ')}"><svg class="rh-thread" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3Q50 13 100 3"/></svg><i class="rh-tack" aria-hidden="true"></i><i class="rh-tack rh-r" aria-hidden="true"></i><b>${name}</b><span>${words.join(', ')}</span></div>`;
   }
   function render(newBand = -1) {
+    if (!g) return;
     board.innerHTML = g.solved.map(k => bandHTML(k, k === newBand)).join('') +
       g.order.map(w => `<button type="button" class="rh-card" data-w="${w}" aria-pressed="${sel.includes(w)}"><span>${w}</span></button>`).join('');
     fit();
     meta();
   }
   function meta() {
-    const done = g.status !== 'play', left = 4 - g.mistakes;
-    if (!party) {
+    const done = !!g && g.status !== 'play', left = 4 - (g ? g.mistakes : 0);
+    if (!party && g) {
       stampEl.hidden = g.status !== 'won';
       stampEl.classList.toggle('rh-set', g.status === 'won');
-      ref('stampNo').textContent = `No. ${cur + 1}${g.mistakes ? '' : ' · Perfect'}`;
+      ref('stampNo').textContent = `${label()}${g.mistakes ? '' : ' · Perfect'}`;
       drawString();
     }
     pins.forEach((p, k) => p.classList.toggle('rh-gone', k >= left));
     ref('mleft').textContent = String(left);
     ref('play').hidden = done;
     ref('after').hidden = !done;
-    act('submit').disabled = busy || sel.length !== 4;
-    act('deselect').disabled = busy || !sel.length;
-    act('shuffle').disabled = busy;
+    act('submit').disabled = !g || busy || sel.length !== 4;
+    act('deselect').disabled = !g || busy || !sel.length;
+    act('shuffle').disabled = !g || busy;
     const f = act('files');
+    if (!f) return;
     f.textContent = `No. ${cur + 1} ▾`;
     f.setAttribute('aria-label', `Case ${cur + 1} of ${P.length}, choose a case`);
   }
@@ -231,7 +259,7 @@ function mount(root, opts = {}) {
   // The red string that ties the four bands together down both sides once a case is won.
   function drawString() {
     const bands = [...board.querySelectorAll('.rh-band')];
-    const off = g.status !== 'won' || bands.length < 4;
+    const off = !g || g.status !== 'won' || bands.length < 4;
     stringEl.toggleAttribute('hidden', off); // an <svg> has no .hidden property, so set the attribute
     if (off) return;
     const s = stage.getBoundingClientRect();
@@ -310,7 +338,7 @@ function mount(root, opts = {}) {
       const skip = () => finish(true);
       party = finish;
       stampEl.classList.remove('rh-set');
-      ref('stampNo').textContent = `No. ${cur + 1}${g.mistakes ? '' : ' · Perfect'}`;
+      ref('stampNo').textContent = `${label()}${g.mistakes ? '' : ' · Perfect'}`;
       stampEl.hidden = false;
       drawString();
       if (reduced()) {
@@ -351,7 +379,7 @@ function mount(root, opts = {}) {
   }
 
   async function solve(k) {
-    const words = P[cur][k][1];
+    const words = D[k][1];
     const front = g.order.filter(w => words.includes(w)), rest = g.order.filter(w => !words.includes(w));
     flip(() => { g.order = front.concat(rest); render(); });
     await wait(460);
@@ -362,7 +390,101 @@ function mount(root, opts = {}) {
     render(k);
     save();
   }
+  // Daily cases: the server holds the answers, checks each guess and hands back the board afterwards.
+  function known(s) {
+    s.solved.forEach(x => { D[x.i] = [x.name, x.words]; });
+    if (s.groups) s.groups.forEach((x, k) => { D[k] = [x.name, x.words]; });
+  }
+  function wait4(msg, retry) {
+    board.innerHTML = `<div class="rh-wait"><p>${String(msg).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}</p>${retry ? '<button class="rh-btn" data-act="retry" type="button">Try again</button>' : ''}</div>`;
+  }
+  async function loadDaily() {
+    g = null;
+    sel = [];
+    D = [null, null, null, null];
+    meta();
+    wait4('Fetching the case…');
+    let s;
+    try { s = await daily.load(); } catch (e) { if (alive) { wait4(e.message, true); } return; }
+    if (!alive) return;
+    if (!s) { wait4('There’s no daily case for this day.'); return; }
+    known(s);
+    const mine = (dailySaves()[daily.saveKey] || {}).order;
+    const order = Array.isArray(mine) && mine.length === s.board.length && s.board.every(w => mine.includes(w)) ? mine.slice() : s.board.slice();
+    g = {order, solved: s.solved.map(x => x.i), mistakes: s.mistakes, guesses: s.grid || [], wrong: s.wrong.slice(), status: s.status};
+    if (g.status === 'lost' && D.every(Boolean)) { g.solved.push(...[0, 1, 2, 3].filter(k => !g.solved.includes(k))); g.order = []; }
+    ref('lede').textContent = daily.lede(s);
+    render();
+  }
+  async function submitDaily() {
+    if (busy || !g || sel.length !== 4 || g.status !== 'play') return;
+    const key = sel.slice().sort().join('|');
+    if (g.wrong.includes(key)) { toast('Already guessed!'); return; }
+    busy = true;
+    meta();
+    const req = daily.guess(sel.slice()).then(s => ({s}), e => ({e}));
+    const els = [...board.querySelectorAll('.rh-card')].filter(el => sel.includes(el.dataset.w));
+    els.forEach((el, k) => setTimeout(() => el.classList.add('rh-hop'), reduced() ? 0 : k * 90));
+    await wait(els.length * 90 + 300);
+    const {s, e} = await req;
+    if (!alive) return;
+    els.forEach(el => el.classList.remove('rh-hop'));
+    if (e || !s) { toast(e ? e.message : 'Something went wrong. Try again.', 3200); busy = false; meta(); return; }
+    if (s.result === 'already') { g.wrong.push(key); toast('Already guessed!'); busy = false; meta(); return; }
+    known(s);
+    if (s.result === 'correct') {
+      await solve(s.solved[s.solved.length - 1].i);
+      if (!alive) return;
+      if (s.status === 'won') {
+        g.status = 'won';
+        g.guesses = s.grid || [];
+        save();
+        await wait(250);
+        if (!alive) return;
+        await celebrate();
+        if (!alive) return;
+        busy = false;
+        meta();
+        openResult(s);
+        return;
+      }
+    } else {
+      g.wrong = s.wrong.slice();
+      g.mistakes = s.mistakes;
+      els.forEach(el => el.classList.add('rh-shake'));
+      if (s.result === 'one_away') toast('One away…');
+      await wait(400);
+      if (!alive) return;
+      els.forEach(el => el.classList.remove('rh-shake'));
+      if (s.status === 'lost') {
+        g.status = 'lost';
+        g.guesses = s.grid || [];
+        sel = [];
+        save();
+        board.querySelectorAll('.rh-card').forEach(c => c.setAttribute('aria-pressed', 'false'));
+        meta();
+        await wait(600);
+        for (const k of [0, 1, 2, 3].filter(k => !g.solved.includes(k) && D[k])) {
+          if (!alive) return;
+          await solve(k);
+          await wait(300);
+        }
+        if (!alive) return;
+        await wait(400);
+        if (!alive) return;
+        busy = false;
+        meta();
+        openResult(s);
+        return;
+      }
+    }
+    busy = false;
+    save();
+    meta();
+  }
+
   async function submit() {
+    if (daily) return submitDaily();
     if (busy || sel.length !== 4 || g.status !== 'play') return;
     const key = sel.slice().sort().join('|');
     if (g.wrong.includes(key)) { toast('Already guessed!'); return; }
@@ -426,12 +548,17 @@ function mount(root, opts = {}) {
   }
 
   function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
-  function openResult() {
-    const won = g.status === 'won', m = g.mistakes;
+  function openResult(s) {
+    const won = g.status === 'won', m = g.mistakes, name = daily ? `Daily case No. ${daily.number}` : `Case ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Great work!', 'Solid!', 'Phew!'][m] : 'Case unsolved';
     ref('rText').textContent = won
-      ? (m ? `Case ${cur + 1} solved with ${m} mistake${m > 1 ? 's' : ''}.` : `Case ${cur + 1} solved without a single mistake.`)
-      : `Case ${cur + 1} got away this time. The full solution is on the board.`;
+      ? (m ? `${name} solved with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} solved without a single mistake.`)
+      : `${name} got away this time. The full solution is on the board.`;
+    if (daily) {
+      const note = ref('rNote'), html = daily.note(s || null);
+      note.innerHTML = html || '';
+      note.hidden = !html;
+    }
     ref('rows').innerHTML = g.guesses.map(r => `<div>${r.map(x => `<i class="rh-l${x + 1}"></i>`).join('')}</div>`).join('');
     act('copy').textContent = 'Copy result';
     ref('copyBox').hidden = true;
@@ -451,9 +578,10 @@ function mount(root, opts = {}) {
     show(filesD);
   }
   function go(i, first) {
-    if (busy) return;
+    if (busy || daily) return;
     cur = (i + P.length) % P.length;
     store.current = cur;
+    D = P[cur];
     g = game(cur);
     sel = [];
     render();
@@ -461,7 +589,7 @@ function mount(root, opts = {}) {
     if (opts.onCase) opts.onCase(cur + 1, !!first);
   }
   function replay() {
-    if (busy) return;
+    if (busy || daily) return;
     store.games[cur + 1] = fresh(cur, true);
     g = store.games[cur + 1];
     sel = [];
@@ -469,7 +597,7 @@ function mount(root, opts = {}) {
     save();
   }
   function pick(c) {
-    if (busy || g.status !== 'play') return;
+    if (busy || !g || g.status !== 'play') return;
     const w = c.dataset.w, k = sel.indexOf(w);
     if (k > -1) sel.splice(k, 1);
     else if (sel.length < 4) sel.push(w);
@@ -478,7 +606,7 @@ function mount(root, opts = {}) {
     meta();
   }
   async function copy(btn) {
-    const text = `Red Herring · Case ${cur + 1}\n` + g.guesses.map(r => r.map(x => EMO[x]).join('')).join('\n');
+    const text = `Red Herring · ${daily ? `Daily No. ${daily.number}` : `Case ${cur + 1}`}\n` + g.guesses.map(r => r.map(x => EMO[x]).join('')).join('\n');
     const box = ref('copyBox');
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
@@ -507,13 +635,14 @@ function mount(root, opts = {}) {
       case 'files': openFiles(); break;
       case 'help': show(howD); break;
       case 'submit': submit(); break;
+      case 'retry': loadDaily(); break;
       case 'shuffle':
-        if (!busy && g.status === 'play') { flip(() => { shuffle(g.order); render(); }); save(); }
+        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }); save(); }
         break;
       case 'deselect':
-        if (!busy) { sel = []; board.querySelectorAll('.rh-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
+        if (!busy && g) { sel = []; board.querySelectorAll('.rh-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
         break;
-      case 'result': if (!busy) openResult(); break;
+      case 'result': if (!busy && g) openResult(); break;
       case 'again': replay(); break;
       case 'copy': copy(a); break;
       case 'next-close': resD.close(); go(cur + 1); break;
@@ -526,12 +655,15 @@ function mount(root, opts = {}) {
   ro.observe(board);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (alive) fit(); });
 
-  let first = Number.isInteger(opts.caseIndex) ? opts.caseIndex : store.current;
-  if (!(first >= 0 && first < P.length)) first = 0;
-  go(first, true);
+  if (daily) loadDaily();
+  else {
+    let first = Number.isInteger(opts.caseIndex) ? opts.caseIndex : store.current;
+    if (!(first >= 0 && first < P.length)) first = 0;
+    go(first, true);
+  }
 
   return {
-    go(n) { if (Number.isInteger(n) && n >= 1 && n <= P.length && n - 1 !== cur) go(n - 1); },
+    go(n) { if (!daily && Number.isInteger(n) && n >= 1 && n <= P.length && n - 1 !== cur) go(n - 1); },
     state: () => store,
     destroy() {
       alive = false;
