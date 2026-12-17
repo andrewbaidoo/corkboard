@@ -44,3 +44,11 @@ Then open http://localhost:8000.
 ## Publishing
 
 Upload the contents of this folder to any static host, for example GitHub Pages (a public repository with Pages turned on for the main branch), Netlify or Cloudflare Pages.
+
+## Accounts, daily puzzles and leaderboards (in progress)
+
+The database lives in a Supabase project. `supabase/schema.sql` creates it and is safe to run again
+in the Supabase SQL editor. Daily puzzles are checked on the server: their answers sit in a private
+schema the site can't read, and are loaded separately, never committed to this public repository.
+`python3 supabase/test/test_db.py supabase/schema.sql` plays the whole thing through on a local
+Postgres with stand-ins for Supabase's sign-in (see `supabase/test/stub.sql`).
