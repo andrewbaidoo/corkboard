@@ -50,6 +50,7 @@ const KEY = 'red-herring-v1';
 // Red Herring was called Common Thread until December 2026: carry over progress saved under the old key.
 try { const old = localStorage.getItem('common-thread-v1'); if (old !== null && localStorage.getItem(KEY) === null) localStorage.setItem(KEY, old); } catch (e) {}
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ICON = (name, alt = '') => (window.Corkboard && window.Corkboard.icon && window.Corkboard.icon(name)) || alt;
 const gOf = (i, w) => P[i].findIndex(gr => gr[1].includes(w));
 const rng = seed => { let s = seed % 2147483647 || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
 const shuffle = (a, r = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -80,11 +81,11 @@ const TEMPLATE = `
     <header class="rh-top">
       <div class="rh-title"><h1>Red Herring</h1></div>
       <nav class="rh-nav" aria-label="Cases">
-        <button class="rh-chip" data-act="prev" type="button" aria-label="Previous case">‹</button>
-        <button class="rh-chip" data-act="files" type="button">No. 1 ▾</button>
-        <button class="rh-chip" data-act="next" type="button" aria-label="Next case">›</button>
+        <button class="rh-chip" data-act="prev" type="button" aria-label="Previous case">${ICON('prev', '‹')}</button>
+        <button class="rh-chip" data-act="files" type="button">No. 1 ${ICON('down', '▾')}</button>
+        <button class="rh-chip" data-act="next" type="button" aria-label="Next case">${ICON('next', '›')}</button>
       </nav>
-      <button class="rh-chip rh-help" data-act="help" type="button" aria-label="How to play">?</button>
+      <button class="rh-chip rh-help" data-act="help" type="button" aria-label="How to play">${ICON('help', '?')}</button>
     </header>
     <p class="rh-lede" data-ref="lede">Find four groups of four with a common thread.</p>
     <div class="rh-stage">
@@ -96,7 +97,7 @@ const TEMPLATE = `
     </div>
     <div class="rh-mist">Mistakes remaining <span class="rh-sr" data-ref="mleft">4</span><span class="rh-pins" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
     <div class="rh-ctrl" data-ref="play">
-      <button class="rh-btn" data-act="shuffle" type="button">Shuffle</button>
+      <button class="rh-btn" data-act="shuffle" type="button">${ICON('shuffle')}Shuffle</button>
       <button class="rh-btn" data-act="deselect" type="button" disabled>Deselect all</button>
       <button class="rh-btn rh-go" data-act="submit" type="button" disabled>Submit</button>
     </div>
@@ -109,7 +110,7 @@ const TEMPLATE = `
 
   <dialog class="rh-dialog" data-ref="how" aria-labelledby="rh-howT">
     <div class="rh-sheet">
-      <button class="rh-x" data-act="close" type="button" aria-label="Close">×</button>
+      <button class="rh-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="rh-howT">How to play</h2>
       <p>Sort the sixteen cards into four groups of four that share something.</p>
       <ul>
@@ -127,12 +128,12 @@ const TEMPLATE = `
 
   <dialog class="rh-dialog" data-ref="result" aria-labelledby="rh-rT">
     <div class="rh-sheet">
-      <button class="rh-x" data-act="close" type="button" aria-label="Close">×</button>
+      <button class="rh-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="rh-rT" data-ref="rTitle">Case closed</h2>
       <p data-ref="rText"></p>
       <div class="rh-rows" data-ref="rows" role="img" aria-label="Your guesses, one row per guess"></div>
       <div class="rh-ctrl">
-        <button class="rh-btn rh-go" data-act="copy" type="button">Copy result</button>
+        <button class="rh-btn rh-go" data-act="copy" type="button">${ICON('copy')}Copy result</button>
         <button class="rh-btn" data-act="next-close" type="button">Next case</button>
       </div>
       <textarea class="rh-copybox" data-ref="copyBox" rows="6" readonly hidden aria-label="Result to copy"></textarea>
@@ -142,7 +143,7 @@ const TEMPLATE = `
 
   <dialog class="rh-dialog" data-ref="files" aria-labelledby="rh-fT">
     <div class="rh-sheet">
-      <button class="rh-x" data-act="close" type="button" aria-label="Close">×</button>
+      <button class="rh-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="rh-fT">Case files</h2>
       <p data-ref="tally"></p>
       <div class="rh-files" data-ref="fileGrid"></div>
@@ -162,6 +163,8 @@ function mount(root, opts = {}) {
   const ctx = document.createElement('canvas').getContext('2d');
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
   let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0, party = null;
+  const F = (window.Corkboard || {}).feel || null;   // springy movements, when Motion loaded
+  let pinsShown = null;   // pins on show; null after a new case starts, so its pins appear without falling
   let D = null;   // the groups on the board: P[cur] in practice; in a daily case, each group arrives from the server once it is found
   // Today's daily is "Red herring of the day"; an older one keeps its number.
   const dayName = daily ? (daily.today ? 'Red herring of the day' : `Daily No. ${daily.number}`) : '';
@@ -218,6 +221,7 @@ function mount(root, opts = {}) {
     if (!g) return;
     board.innerHTML = g.solved.map(k => bandHTML(k, k === newBand)).join('') +
       g.order.map(w => `<button type="button" class="rh-card" data-w="${w}" aria-pressed="${sel.includes(w)}"><span>${w}</span></button>`).join('');
+    if (newBand > -1 && F) F.land(board.querySelector('.rh-fresh'));
     fit();
     meta();
   }
@@ -229,7 +233,14 @@ function mount(root, opts = {}) {
       ref('stampNo').textContent = `${label()}${g.mistakes ? '' : ' · Perfect'}`;
       drawString();
     }
-    pins.forEach((p, k) => p.classList.toggle('rh-gone', k >= left));
+    const was = pinsShown;
+    pinsShown = left;
+    pins.forEach((p, k) => {
+      if (k >= left && was !== null && k < was && F && !p.dataset.falling) {
+        p.dataset.falling = '1';
+        F.drop(p, () => { delete p.dataset.falling; p.classList.toggle('rh-gone', k >= pinsShown); });
+      } else if (!p.dataset.falling) p.classList.toggle('rh-gone', k >= left);
+    });
     ref('mleft').textContent = String(left);
     ref('play').hidden = done;
     ref('after').hidden = !done;
@@ -238,14 +249,15 @@ function mount(root, opts = {}) {
     act('shuffle').disabled = !g || busy;
     const f = act('files');
     if (!f) return;
-    f.textContent = `No. ${cur + 1} ▾`;
+    f.innerHTML = `No. ${cur + 1} ${ICON('down', '▾')}`;
     f.setAttribute('aria-label', `Case ${cur + 1} of ${P.length}, choose a case`);
   }
-  function flip(change) {
+  function flip(change, how) {
     const before = new Map();
     board.querySelectorAll('.rh-card').forEach(el => before.set(el.dataset.w, el.getBoundingClientRect()));
     change();
     if (reduced()) return;
+    if (F && F.glide(before, board.querySelectorAll('.rh-card'), el => el.dataset.w, how)) return;
     board.querySelectorAll('.rh-card').forEach(el => {
       const b = before.get(el.dataset.w);
       if (!b) return;
@@ -402,6 +414,7 @@ function mount(root, opts = {}) {
     board.innerHTML = `<div class="rh-wait"><p>${String(msg).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}</p>${retry ? '<button class="rh-btn" data-act="retry" type="button">Try again</button>' : ''}</div>`;
   }
   async function loadDaily() {
+    pinsShown = null;
     g = null;
     sel = [];
     D = [null, null, null, null];
@@ -444,7 +457,7 @@ function mount(root, opts = {}) {
         g.status = 'won';
         g.guesses = s.grid || [];
         save();
-        await wait(250);
+        await wait(F && F.live() ? 520 : 250);
         if (!alive) return;
         await celebrate();
         if (!alive) return;
@@ -509,7 +522,7 @@ function mount(root, opts = {}) {
       if (g.solved.length === 4) {
         g.status = 'won';
         save();
-        await wait(250);
+        await wait(F && F.live() ? 520 : 250);
         if (!alive) return;
         await celebrate();
         if (!alive) return;
@@ -565,7 +578,7 @@ function mount(root, opts = {}) {
       note.hidden = !html;
     }
     ref('rows').innerHTML = g.guesses.map(r => `<div>${r.map(x => `<i class="rh-l${x + 1}"></i>`).join('')}</div>`).join('');
-    act('copy').textContent = 'Copy result';
+    act('copy').innerHTML = `${ICON('copy')}Copy result`;
     ref('copyBox').hidden = true;
     show(resD);
   }
@@ -584,6 +597,7 @@ function mount(root, opts = {}) {
   }
   function go(i, first) {
     if (busy || daily) return;
+    pinsShown = null;
     cur = (i + P.length) % P.length;
     store.current = cur;
     D = P[cur];
@@ -595,6 +609,7 @@ function mount(root, opts = {}) {
   }
   function replay() {
     if (busy || daily) return;
+    pinsShown = null;
     store.games[cur + 1] = fresh(cur, true);
     g = store.games[cur + 1];
     sel = [];
@@ -622,7 +637,7 @@ function mount(root, opts = {}) {
       try { ok = document.execCommand('copy'); } catch (e) {}
       if (ok) box.hidden = true;
     }
-    btn.textContent = ok ? 'Copied' : 'Copy it from the box';
+    btn.innerHTML = ok ? `${ICON('check')}Copied` : 'Copy it from the box';
   }
 
   function onClick(e) {
@@ -642,7 +657,7 @@ function mount(root, opts = {}) {
       case 'submit': submit(); break;
       case 'retry': loadDaily(); break;
       case 'shuffle':
-        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }); save(); }
+        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }, {tilt: true, stagger: .014}); save(); }
         break;
       case 'deselect':
         if (!busy && g) { sel = []; board.querySelectorAll('.rh-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }

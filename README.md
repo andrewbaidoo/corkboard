@@ -20,12 +20,14 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `site/base.css` | The shared look: colours, the cork texture, type, the header and footer, buttons and pins. |
 | `site/home.css` | The home page: the archive posters, the workshop notes and the call to play. |
 | `site/pages.js`, `site/pages.css` | The Daily, Leaderboard and Account pages, and today's tickets on the home page. |
-| `site/vendor/` | The Supabase client library (MIT licence), loaded only when a page needs it. |
+| `site/feel.js` | The springy movements both games share: cards gliding, solved groups landing, spent pins falling. Built on Motion; does nothing with reduced motion. |
+| `site/icons.js` | The interface icons, shapes from Lucide (ISC licence). |
+| `site/vendor/` | The Supabase client library (MIT licence), loaded only when a page needs it, and a small build of Motion (MIT licence) with only its animate, spring and stagger. |
 | `fonts/` | Archivo, one variable font file used in three widths, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares it; the licence sits beside the files. |
 | `privacy.html` | What the site keeps about players, who handles it, and how to download or delete it. |
 | `supabase/` | The database: `schema.sql`, tests that run it on a local Postgres, and the sign-in email templates in `emails/`. |
 | `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Red Herring's wordplay groups. `tools/make_emails.py` writes the email templates. |
-| `favicon.svg`, `apple-touch-icon.png` | Browser tab and home-screen icons. |
+| `favicon.svg`, `apple-touch-icon.png`, `icon-*.png`, `manifest.webmanifest` | Browser tab and home-screen icons, and the details that let visitors add Corkboard to their home screen as an app. |
 | `social.png` | Preview image shown when the link is shared. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
 | `CNAME` | The custom domain, `corkboard.games`, for GitHub Pages. |
