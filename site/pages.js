@@ -77,8 +77,8 @@ pages.tickets = function (el) {
 pages.lede = (game, day, s) => {
   const {today, pretty} = cloud().dates;
   if (!s.ranked) return `The daily ${UNIT[game]} from ${pretty(day, true)}. Played now, it won’t count on the leaderboard.`;
-  // Today's case has no lede: the chip above the board already names it.
-  if (day === today()) return game === 'knot' ? 'Today’s knot: the same twelve cards for everyone.' : '';
+  // Today's puzzle has no lede: the chip above the board already names it.
+  if (day === today()) return '';
   return `The daily ${UNIT[game]} for ${pretty(day, true)}.`;
 };
 pages.note = (game, day, s) => {
