@@ -223,7 +223,7 @@ function mount(root, opts = {}) {
     if (!g) return;
     board.innerHTML = g.solved.map(k => bandHTML(k, k === newBand)).join('') +
       g.order.map(w => `<button type="button" class="rh-card" data-w="${w}" aria-pressed="${sel.includes(w)}"><span>${w}</span></button>`).join('');
-    if (newBand > -1 && F) F.land(board.querySelector('.rh-fresh'));
+    if (newBand > -1 && F) F.land(board.querySelector('.rh-fresh'), stage);
     fit();
     meta();
   }
@@ -296,40 +296,9 @@ function mount(root, opts = {}) {
   }
   // Paper scraps and pins thrown out from the stamp; returns the layer so a skip can remove it.
   function confetti(n) {
-    const layer = document.createElement('div'), r = stampEl.getBoundingClientRect();
-    layer.className = 'rh-bits';
-    layer.setAttribute('aria-hidden', 'true');
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, cols = ['var(--l1)', 'var(--l2)', 'var(--l3)', 'var(--l4)', 'var(--paper)'];
-    const ring = document.createElement('b');
-    ring.className = 'rh-ring';
-    ring.style.left = cx + 'px';
-    ring.style.top = cy + 'px';
-    layer.appendChild(ring);
-    ring.animate([{transform: 'translate(-50%,-50%) scale(.55)', opacity: .7}, {transform: 'translate(-50%,-50%) scale(1.5)', opacity: 0}], {duration: 520, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards'});
-    for (let i = 0; i < n; i++) {
-      const el = document.createElement('i'), pin = i % 8 === 0;
-      el.className = pin ? 'rh-bit rh-pin' : 'rh-bit';
-      if (!pin) {
-        el.style.background = cols[i % cols.length];
-        el.style.width = (8 + Math.random() * 6).toFixed(1) + 'px';
-        el.style.height = (12 + Math.random() * 9).toFixed(1) + 'px';
-      }
-      el.style.left = (cx + (Math.random() - .5) * r.width * .7).toFixed(1) + 'px';
-      el.style.top = (cy + (Math.random() - .5) * r.height * .5).toFixed(1) + 'px';
-      layer.appendChild(el);
-      const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = 560 + Math.random() * 560, k = 1.9, gr = 2100;
-      const T = 1.15 + Math.random() * .6, vx = Math.cos(a) * v, vy = Math.sin(a) * v;
-      const spin = (Math.random() < .5 ? -1 : 1) * (300 + Math.random() * 600), flips = 1 + Math.random() * 3, frames = [];
-      for (let f = 0; f <= 18; f++) {
-        const t = T * f / 18, e = (1 - Math.exp(-k * t)) / k;
-        const x = vx * e, y = gr * t / k + (vy - gr / k) * e;
-        frames.push({transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(spin * t / T).toFixed(0)}deg) rotateX(${(flips * 360 * t / T).toFixed(0)}deg)`, opacity: t > T * .7 ? Math.max(0, 1 - (t - T * .7) / (T * .3)) : 1});
-      }
-      el.animate(frames, {duration: T * 1000, easing: 'linear', fill: 'forwards'});
-    }
-    root.appendChild(layer);
-    setTimeout(() => layer.remove(), 2000);
-    return layer;
+    if (!F || !F.burst) return null;
+    const r = stampEl.getBoundingClientRect();
+    return F.burst(r.left + r.width / 2, r.top + r.height / 2, {n, w: r.width * .7, h: r.height * .5, ring: 260});
   }
   // The win: bands pulse, string threads down, the CASE CLOSED stamp slams on. A tap or key skips to the end.
   function celebrate() {
@@ -366,6 +335,7 @@ function mount(root, opts = {}) {
       }
       root.addEventListener('pointerdown', skip, true);
       addEventListener('keydown', skip, true);
+      cue('roll');
       board.querySelectorAll('.rh-band').forEach((b, k) => {
         anims.push(b.animate([{transform: 'none'}, {transform: 'scale(1.03)', offset: .4}, {transform: 'none'}], {duration: 360, delay: k * 110, easing: 'ease-out'}));
         b.querySelectorAll('.rh-tack').forEach(t => anims.push(t.animate([{transform: 'none'}, {transform: 'translateY(-7px) scale(1.3)', offset: .45}, {transform: 'none'}], {duration: 380, delay: k * 110, easing: 'ease-out'})));
@@ -473,7 +443,7 @@ function mount(root, opts = {}) {
         if (!alive) return;
         busy = false;
         meta();
-        openResult(s);
+        openResult(s, true);
         return;
       }
     } else {
@@ -539,7 +509,7 @@ function mount(root, opts = {}) {
         if (!alive) return;
         busy = false;
         meta();
-        openResult();
+        openResult(undefined, true);
         return;
       }
     } else {
@@ -578,7 +548,8 @@ function mount(root, opts = {}) {
   }
 
   function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
-  function openResult(s) {
+  // fresh: straight after a win, so the card fills in with a little ceremony
+  function openResult(s, fresh) {
     const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Red herring of the day' : `Daily case No. ${daily.number}`) : `Case ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'Case unsolved';
     ref('rText').textContent = won
@@ -593,6 +564,10 @@ function mount(root, opts = {}) {
     act('copy').innerHTML = `${ICON('copy')}Copy result`;
     ref('copyBox').hidden = true;
     show(resD);
+    if (fresh && won) {
+      cue('tally', {n: g.guesses.length});
+      if (F && F.tally) F.tally(ref('rTitle'), [...ref('rows').children]);
+    }
   }
   function openFiles() {
     let solved = 0;

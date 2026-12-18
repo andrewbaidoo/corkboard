@@ -80,6 +80,8 @@ const TEMPLATE = `
     <div class="kn-stage">
       <div class="kn-toast" data-ref="toast" role="status" aria-live="polite"></div>
       <div class="kn-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
+      <div class="kn-stamp" data-ref="stamp" aria-hidden="true" hidden><div><b>Untied</b><small data-ref="stampNo">No. 1</small></div></div>
+      <svg class="kn-defs" aria-hidden="true" focusable="false"><filter id="kn-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="11" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.2 2.75" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter></svg>
     </div>
     <div class="kn-mist">Mistakes remaining <span class="kn-sr" data-ref="mleft">4</span><span class="kn-pins" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
     <div class="kn-ctrl" data-ref="play">
@@ -143,10 +145,11 @@ function mount(root, opts = {}) {
   root.innerHTML = TEMPLATE;
   const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
   const board = ref('board'), toastEl = ref('toast'), pins = [...root.querySelectorAll('.kn-pins i')];
+  const stage = root.querySelector('.kn-stage'), stampEl = ref('stamp');
   const howD = ref('how'), resD = ref('result'), filesD = ref('files');
   const ctx = document.createElement('canvas').getContext('2d');
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
-  let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0;
+  let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0, party = null;
   const F = (window.Corkboard || {}).feel || null;   // springy movements, when Motion loaded
   let armT = 0;
   const cue = (kind, o) => { const c = (window.Corkboard || {}).cue; if (c) c(kind, o); };   // the buzz and the sound for a moment (site/press.js)
@@ -218,12 +221,17 @@ function mount(root, opts = {}) {
         const cls = 'kn-card' + (tied ? ' kn-tied' : '') + (newlyTied.includes(w) ? ' kn-new' : '');
         return `<button type="button" class="${cls}" data-w="${w}" aria-pressed="${sel.includes(w)}" aria-label="${w}${tied ? ', knot, belongs to one more group' : ''}"><span>${w}</span>${tied ? BADGE : ''}</button>`;
       }).join('');
-    if (newBand > -1 && F) F.land(board.querySelector('.kn-fresh'));
+    if (newBand > -1 && F) F.land(board.querySelector('.kn-fresh'), stage);
     fit();
     meta();
   }
   function meta() {
     const done = !!g && g.status !== 'play', left = 4 - (g ? g.mistakes : 0);
+    if (!party && g) {
+      stampEl.hidden = g.status !== 'won';
+      stampEl.classList.toggle('kn-set', g.status === 'won');
+      ref('stampNo').textContent = `${label()}${g.mistakes ? '' : ' · Perfect'}`;
+    }
     const was = pinsShown;
     pinsShown = left;
     pins.forEach((p, k) => {
@@ -352,12 +360,13 @@ function mount(root, opts = {}) {
         g.status = 'won';
         g.guesses = s.grid || [];
         save();
-        await wait(650);
+        await wait(F && F.live() ? 520 : 250);
         if (!alive) return;
-        cue('win');
+        await celebrate();
+        if (!alive) return;
         busy = false;
         meta();
-        openResult(s);
+        openResult(s, true);
         return;
       }
       if (first) toast('Knots stay for their second group', 2400);
@@ -419,12 +428,13 @@ function mount(root, opts = {}) {
       if (g.found.length === 4) {
         g.status = 'won';
         save();
-        await wait(650);
+        await wait(F && F.live() ? 520 : 250);
         if (!alive) return;
-        cue('win');
+        await celebrate();
+        if (!alive) return;
         busy = false;
         meta();
-        openResult();
+        openResult(undefined, true);
         return;
       }
       if (first) toast('Knots stay for their second group', 2400);
@@ -478,7 +488,65 @@ function mount(root, opts = {}) {
     const t = tOf(), gs = D.map(x => x[1]);
     return words.map(w => t[w] === 2 ? 'k' : String(gs.findIndex(gr => gr.includes(w))));
   }
-  function openResult(s) {
+  // The win: the bands pulse round the loop and their tacks hop, then the UNTIED stamp slams on and paper flies.
+  // A tap or a key skips to the end.
+  function celebrate() {
+    return new Promise(done => {
+      const anims = [], timers = [];
+      let bits = null;
+      const eat = e => { e.stopPropagation(); e.preventDefault(); };
+      const finish = skipped => {
+        if (party !== finish) return;
+        party = null;
+        timers.forEach(clearTimeout);
+        anims.forEach(a => { try { a.finish(); } catch (e) {} });
+        if (skipped === true && bits) bits.remove();
+        root.removeEventListener('pointerdown', skip, true);
+        removeEventListener('keydown', skip, true);
+        stampEl.classList.add('kn-set');
+        if (skipped === true) {
+          addEventListener('click', eat, {capture: true, once: true});
+          setTimeout(() => removeEventListener('click', eat, true), 600);
+        }
+        done();
+      };
+      const skip = () => finish(true);
+      party = finish;
+      stampEl.classList.remove('kn-set');
+      ref('stampNo').textContent = `${label()}${g.mistakes ? '' : ' · Perfect'}`;
+      stampEl.hidden = false;
+      if (reduced()) {
+        anims.push(stampEl.animate([{opacity: 0}, {opacity: 1}], {duration: 250, fill: 'backwards'}));
+        cue('stamp');
+        timers.push(setTimeout(finish, 650));
+        return;
+      }
+      root.addEventListener('pointerdown', skip, true);
+      addEventListener('keydown', skip, true);
+      cue('roll');
+      board.querySelectorAll('.kn-band').forEach((b, k) => {
+        anims.push(b.animate([{transform: 'none'}, {transform: 'scale(1.03)', offset: .4}, {transform: 'none'}], {duration: 360, delay: k * 110, easing: 'ease-out'}));
+        b.querySelectorAll('.kn-tack').forEach(t => anims.push(t.animate([{transform: 'none'}, {transform: 'translateY(-7px) scale(1.3)', offset: .45}, {transform: 'none'}], {duration: 380, delay: k * 110, easing: 'ease-out'})));
+      });
+      const at = 560, land = at + Math.round(380 * .7), base = 'translate(-50%,-50%) rotate(-9deg)';
+      anims.push(stampEl.animate([
+        {opacity: 0, transform: 'translate(-50%,-50%) rotate(-17deg) scale(2.4)', easing: 'cubic-bezier(.6,0,.95,.55)'},
+        {opacity: 1, transform: 'translate(-50%,-50%) rotate(-8deg) scale(.92)', offset: .7, easing: 'ease-out'},
+        {transform: 'translate(-50%,-50%) rotate(-9deg) scale(1.03)', offset: .86},
+        {opacity: 1, transform: base}], {duration: 380, delay: at, fill: 'backwards'}));
+      timers.push(setTimeout(() => {
+        anims.push(stage.animate([{transform: 'none'}, {transform: 'translateY(5px) scale(.993)'}, {transform: 'translateY(-1px)'}, {transform: 'none'}], {duration: 260, easing: 'ease-out'}));
+        if (F && F.burst) {
+          const r = stampEl.getBoundingClientRect();
+          bits = F.burst(r.left + r.width / 2, r.top + r.height / 2, {n: g.mistakes ? 50 : 72, w: r.width * .7, h: r.height * .5, ring: 240});
+        }
+        cue('stamp');
+      }, land));
+      timers.push(setTimeout(finish, land + 950));
+    });
+  }
+  // fresh: straight after a win, so the card fills in with a little ceremony
+  function openResult(s, fresh) {
     const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Knot of the day' : `Daily knot No. ${daily.number}`) : `Knot ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'Still tied';
     ref('rText').textContent = won
@@ -494,6 +562,10 @@ function mount(root, opts = {}) {
     act('copy').innerHTML = `${ICON('copy')}Copy result`;
     ref('copyBox').hidden = true;
     show(resD);
+    if (fresh && won) {
+      cue('tally', {n: g.guesses.length});
+      if (F && F.tally) F.tally(ref('rTitle'), [...ref('rows').children]);
+    }
   }
   function openFiles() {
     let solved = 0;
@@ -611,6 +683,7 @@ function mount(root, opts = {}) {
     state: () => store,
     destroy() {
       alive = false;
+      if (party) party(true);
       ro.disconnect();
       cancelAnimationFrame(raf);
       clearTimeout(tt);
