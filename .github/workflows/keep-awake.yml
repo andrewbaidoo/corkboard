@@ -3,7 +3,8 @@
 # puzzles, sign-in and the leaderboards until someone restores it by hand. Once a day this reads both of today's
 # leaderboards through the same public address and key that the site uses, which counts as activity.
 # If a read fails (the database is down or paused), the run fails and GitHub emails the repo's owner.
-# GitHub stops scheduled runs in a repo that has had no changes for 60 days, and emails before it does.
+# GitHub also switches off scheduled jobs in a public repo after 60 days without activity, and the daily puzzles
+# never go through this repo. So each run also switches this job back on, which starts that 60-day count again.
 name: Keep the database awake
 
 on:
@@ -37,3 +38,25 @@ jobs:
               "$url/rest/v1/rpc/leaderboard" > /dev/null
             echo "$game: read today's leaderboard"
           done
+
+  # A job of its own, so it still runs on a day when the database read fails.
+  stay-on:
+    name: Keep this job switched on
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # enough to switch a workflow on; this job can't read or change the code
+    steps:
+      - name: Switch this job back on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in 1 2 3; do
+            if gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/keep-awake.yml/enable"; then
+              echo "Switched on again, so GitHub's 60-day count starts over"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "GitHub wouldn't switch the job back on"
+          exit 1
