@@ -1,4 +1,4 @@
-"""Checks that every Red Herring case has exactly one way to sort its 16 words, even when the
+"""Checks that every Hoodwink case has exactly one way to sort its 16 words, even when the
 red herrings listed below (words that plausibly fit a second group) are allowed in that group.
 
 Usage: python3 tools/red_herring_solve.py games/red-herring.js

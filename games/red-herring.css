@@ -1,4 +1,4 @@
-/* Red Herring: the corkboard word-grouping game.
+/* Hoodwink (ID red-herring): the corkboard word-grouping game.
    Colours, fonts, shadows and --bar come from site/base.css. Everything here is scoped with rh-. */
 .rh{--h:clamp(62px,min(19vw,10.5vh),92px)}
 .rh-wrap{max-width:660px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}

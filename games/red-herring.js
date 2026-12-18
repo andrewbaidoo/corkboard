@@ -1,4 +1,4 @@
-/* Red Herring: sort sixteen words into four groups of four.
+/* Hoodwink: sort sixteen words into four groups of four. It was called Red Herring until December 2026 and kept that ID.
    Registers itself on window.Corkboard.games; the site calls mount(root, opts) and gets back {go, state, destroy}. */
 (() => {
 'use strict';
@@ -47,7 +47,7 @@ const P = [
 
 const EMO = ['🟨', '🟦', '🟧', '🟪'];
 const KEY = 'red-herring-v1';
-// Red Herring was called Common Thread until December 2026: carry over progress saved under the old key.
+// Before it was Red Herring, this game was Common Thread: carry over progress saved under that name's key.
 try { const old = localStorage.getItem('common-thread-v1'); if (old !== null && localStorage.getItem(KEY) === null) localStorage.setItem(KEY, old); } catch (e) {}
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ICON = (name, alt = '') => (window.Corkboard && window.Corkboard.icon && window.Corkboard.icon(name)) || alt;
@@ -79,7 +79,7 @@ const TEMPLATE = `
 <div class="rh">
   <div class="rh-wrap">
     <header class="rh-top">
-      <div class="rh-title"><h1>Red Herring</h1></div>
+      <div class="rh-title"><h1>Hoodwink</h1></div>
       <nav class="rh-nav" aria-label="Cases">
         <button class="rh-chip" data-act="prev" type="button" aria-label="Previous case">${ICON('prev', '‹')}</button>
         <button class="rh-chip" data-act="files" type="button">No. 1 ${ICON('down', '▾')}</button>
@@ -168,8 +168,8 @@ function mount(root, opts = {}) {
   const cue = (kind, o) => { const c = (window.Corkboard || {}).cue; if (c) c(kind, o); };   // the buzz and the sound for a moment (site/press.js)
   let pinsShown = null;   // pins on show; null after a new case starts, so its pins appear without falling
   let D = null;   // the groups on the board: P[cur] in practice; in a daily case, each group arrives from the server once it is found
-  // Today's daily is "Red herring of the day"; an older one keeps its number.
-  const dayName = daily ? (daily.today ? 'Red herring of the day' : `Daily No. ${daily.number}`) : '';
+  // Today's daily is "Hoodwink of the day"; an older one keeps its number.
+  const dayName = daily ? (daily.today ? 'Hoodwink of the day' : `Daily No. ${daily.number}`) : '';
   const label = () => daily ? dayName : `No. ${cur + 1}`;
   if (daily) {
     root.querySelector('.rh-nav').outerHTML = `<nav class="rh-nav" aria-label="Daily case"><a class="rh-chip rh-daychip" href="#daily">${dayName}</a></nav>`;
@@ -550,7 +550,7 @@ function mount(root, opts = {}) {
   function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
   // fresh: straight after a win, so the card fills in with a little ceremony
   function openResult(s, fresh) {
-    const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Red herring of the day' : `Daily case No. ${daily.number}`) : `Case ${cur + 1}`;
+    const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Hoodwink of the day' : `Daily case No. ${daily.number}`) : `Case ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'Case unsolved';
     ref('rText').textContent = won
       ? (m ? `${name} solved with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} solved without a single mistake.`)
@@ -624,7 +624,7 @@ function mount(root, opts = {}) {
     armT = setTimeout(() => b.classList.remove('rh-armed'), 800);
   }
   async function copy(btn) {
-    const text = `Red Herring · ${daily ? `Daily No. ${daily.number}` : `Case ${cur + 1}`}\n` + g.guesses.map(r => r.map(x => EMO[x]).join('')).join('\n');
+    const text = `Hoodwink · ${daily ? `Daily No. ${daily.number}` : `Case ${cur + 1}`}\n` + g.guesses.map(r => r.map(x => EMO[x]).join('')).join('\n');
     const box = ref('copyBox');
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
@@ -698,5 +698,5 @@ function mount(root, opts = {}) {
 
 const site = window.Corkboard = window.Corkboard || {};
 site.games = site.games || {};
-site.games['red-herring'] = {title: 'Red Herring', cases: P.length, key: KEY, mount};
+site.games['red-herring'] = {title: 'Hoodwink', cases: P.length, key: KEY, mount};
 })();

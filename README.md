@@ -2,7 +2,7 @@
 
 A small website of original word puzzles:
 
-- **Red Herring**: sort sixteen words into four hidden groups of four.
+- **Hoodwink**: sort sixteen words into four hidden groups of four.
 - **Knot**: twelve cards hide four groups of four joined in a loop, so four cards belong to two groups.
 
 It is a static site: plain HTML, CSS and JavaScript with no build step, so any static host can serve it.
@@ -11,9 +11,9 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The site: header, home page, footer and the page switching (`#red-herring`, `#red-herring-7`, `#knot`, `#knot-3`, `#red-herring-daily`, `#knot-daily-2026-12-20`, `#daily`, `#leaderboard`, `#account`). |
-| `games/red-herring.js` | The Red Herring game and its 40 puzzles. |
-| `games/red-herring.css` | Styles for Red Herring. |
+| `index.html` | The site: header, home page, footer and the page switching (`#hoodwink`, `#hoodwink-7`, `#knot`, `#knot-3`, `#hoodwink-daily`, `#knot-daily-2026-12-20`, `#daily`, `#leaderboard`, `#account`). |
+| `games/red-herring.js` | The Hoodwink game and its 40 puzzles. The file names and the ID `red-herring` date from when it was called Red Herring. |
+| `games/red-herring.css` | Styles for Hoodwink. |
 | `games/knot.js` | The Knot game and its 20 puzzles. |
 | `games/knot.css` | Styles for Knot. |
 | `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key and the launch date. |
@@ -28,7 +28,7 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `fonts/` | Archivo, one variable font file used in three widths, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares it; the licence sits beside the files. |
 | `privacy.html` | What the site keeps about players, who handles it, and how to download or delete it. |
 | `supabase/` | The database: `schema.sql`, tests that run it on a local Postgres, and the sign-in email templates in `emails/`. |
-| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Red Herring's wordplay groups. `tools/make_emails.py` writes the email templates. |
+| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Hoodwink's wordplay groups. `tools/make_emails.py` writes the email templates. |
 | `favicon.svg`, `apple-touch-icon.png`, `icon-*.png`, `manifest.webmanifest` | Browser tab and home-screen icons, and the details that let visitors add Corkboard to their home screen as an app. |
 | `social.png` | Preview image shown when the link is shared. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
@@ -36,7 +36,7 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 
 Practice progress is saved in each visitor's browser (`localStorage`), and also to their account once they sign in.
 
-Red Herring was called Common Thread until December 2026. Old `#common-thread` links still open it, and progress saved under the old name (`common-thread-v1`) carries over.
+Hoodwink was called Common Thread at first, then Red Herring until December 2026. It kept the ID `red-herring`, which saved progress, accounts and the database all use, so the renames lost nothing. Old `#red-herring` and `#common-thread` links still open it, and progress saved under its first name (`common-thread-v1`) carries over.
 
 ## Try it locally
 
@@ -64,7 +64,7 @@ Any other static host works too, for example Netlify or Cloudflare Pages: upload
 
 ## Accounts, daily puzzles and leaderboards
 
-A new Red Herring case and a new Knot come out every day at midnight (the player's own time), the same for
+A new Hoodwink case and a new Knot come out every day at midnight (the player's own time), the same for
 everyone. Anyone can play them as a guest; signing in with an emailed link puts a name on the leaderboard,
 keeps results on every device, and syncs practice progress. Each day's leaderboard ranks players who
 finished on the day by fewest mistakes, and equal mistakes share a place.

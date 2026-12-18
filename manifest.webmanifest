@@ -1,7 +1,7 @@
 {
   "name": "Corkboard",
   "short_name": "Corkboard",
-  "description": "Two word puzzles, Red Herring and Knot, with a new one of each every day.",
+  "description": "Two word puzzles, Hoodwink and Knot, with a new one of each every day.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

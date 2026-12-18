@@ -5,9 +5,10 @@
 const site = window.Corkboard = window.Corkboard || {};
 const pages = site.pages = site.pages || {};
 const GAMES = ['red-herring', 'knot'];
-const NAME = {'red-herring': 'Red Herring', knot: 'Knot'};
+const NAME = {'red-herring': 'Hoodwink', knot: 'Knot'};
 const UNIT = {'red-herring': 'case', knot: 'knot'};
-const OF_THE_DAY = {'red-herring': 'Red herring of the day', knot: 'Knot of the day'};
+const OF_THE_DAY = {'red-herring': 'Hoodwink of the day', knot: 'Knot of the day'};
+const slug = id => (site.slug ? site.slug(id) : id);   // a game's name in links, from the router in index.html
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const cloud = () => site.cloud;
 const mistakes = m => m ? `${m} mistake${m > 1 ? 's' : ''}` : 'Perfect';
@@ -162,7 +163,7 @@ pages.tickets = function (el) {
     }
     el.innerHTML = GAMES.map(game => {
       const st = status && status[game];
-      return `<a class="ticket t-${game}" href="#${game}-daily">
+      return `<a class="ticket t-${game}" href="#${slug(game)}-daily">
         <i class="tack" aria-hidden="true"></i>
         <span class="t-info"><span class="t-game">${OF_THE_DAY[game]}</span>
         <span class="t-st ${st ? st.status : 'new'}">${esc(statusText(game, st))}</span></span>
@@ -205,7 +206,7 @@ pages.lede = (game, day, s) => {
 };
 let placeAsked = 0;
 pages.note = (game, day, s) => {
-  const c = cloud(), href = `#leaderboard-${game}-${day}`;
+  const c = cloud(), href = `#leaderboard-${slug(game)}-${day}`;
   if (s && !s.ranked) return 'You played this after its day, so it isn’t on the leaderboard.';
   if (c.state.user && c.state.user.guest) return `You played as a guest, so your result isn’t on the leaderboard. <a href="#account">Sign in</a> and it will be.`;
   if (!c.state.name) return `<a href="${href}">See the leaderboard</a>`;
@@ -228,7 +229,7 @@ pages.daily = {
     if (!c) return offline(root);
     const {today, number, dayOf, pretty} = c.dates;
     root.innerHTML = frame('Daily', `
-      <p class="pg-lede">Every day at midnight there’s a new Red Herring and a new Knot. If you finish one on the day it comes out, your result goes on the leaderboard, ranked by how few mistakes you made.</p>
+      <p class="pg-lede">Every day at midnight there’s a new Hoodwink and a new Knot. If you finish one on the day it comes out, your result goes on the leaderboard, ranked by how few mistakes you made.</p>
       <div class="tickets" data-ref="tickets"></div>
       <section class="pg-card" aria-labelledby="pastT">
         <h2 id="pastT">Earlier puzzles</h2>
@@ -247,7 +248,7 @@ pages.daily = {
         for (let k = n; k >= 1; k--) {
           const day = dayOf(k), x = status && status[game] ? status[game].find(r => r.day === day) : null;
           const st = x ? x.status : 'new', mark = {won: '✓', lost: '✗', play: '•', new: ''}[st] || '';
-          cells += `<a class="pd ${st}" href="#${game}-daily-${day}" aria-label="${NAME[game]} daily No. ${k}, ${esc(pretty(day))}, ${esc(statusText(game, x))}"><span>${k}</span><small aria-hidden="true">${mark}</small></a>`;
+          cells += `<a class="pd ${st}" href="#${slug(game)}-daily-${day}" aria-label="${NAME[game]} daily No. ${k}, ${esc(pretty(day))}, ${esc(statusText(game, x))}"><span>${k}</span><small aria-hidden="true">${mark}</small></a>`;
         }
         return `<h3>${NAME[game]}</h3><div class="pds">${cells}</div>`;
       }).join('');
@@ -285,7 +286,7 @@ pages.leaderboard = {
     let day = opts.day && opts.day >= launch && opts.day <= shift(today(), 1) ? opts.day : today();
     if (day < launch) day = launch;
     root.innerHTML = frame('Leaderboard', `
-      <nav class="lb-tabs" aria-label="Game">${GAMES.map(g => `<a href="#leaderboard-${g}${opts.day ? '-' + day : ''}" ${g === game ? 'aria-current="page"' : ''}>${NAME[g]}</a>`).join('')}</nav>
+      <nav class="lb-tabs" aria-label="Game">${GAMES.map(g => `<a href="#leaderboard-${slug(g)}${opts.day ? '-' + day : ''}" ${g === game ? 'aria-current="page"' : ''}>${NAME[g]}</a>`).join('')}</nav>
       <section class="pg-card" aria-labelledby="lbDayT">
         <div class="lb-day">
           <a class="lb-step" data-ref="prev" aria-label="Day before">‹</a>
@@ -303,7 +304,7 @@ pages.leaderboard = {
     let alive = true;
     ref('dayT').textContent = `Daily No.\u00a0${number(day)}, ${pretty(day).replace(' ', '\u00a0')}`;
     const step = (el, d, ok) => {
-      if (ok) el.href = `#leaderboard-${game}-${d}`;
+      if (ok) el.href = `#leaderboard-${slug(game)}-${d}`;
       else { el.removeAttribute('href'); el.setAttribute('aria-disabled', 'true'); }
     };
     step(ref('prev'), shift(day, -1), day > launch);
@@ -318,7 +319,7 @@ pages.leaderboard = {
       if (!alive) return;
       if (d.error) ref('day').innerHTML = `<p>${esc(d.error)}</p>`;
       else {
-        const playLink = day === today() ? ` <a href="#${game}-daily">Play today’s ${UNIT[game]}</a>` : '';
+        const playLink = day === today() ? ` <a href="#${slug(game)}-daily">Play today’s ${UNIT[game]}</a>` : '';
         const me = d.me ? `<p class="lb-me">You placed ${ordinal(d.me.place)}${d.me.mistakes ? ` with ${mistakes(d.me.mistakes).toLowerCase()}` : ', without a mistake'}.</p>`
           : c.state.user && c.state.user.guest ? '<p class="lb-me">Guest results aren’t listed. <a href="#account">Sign in</a> to put your name here.</p>' : '';
         ref('day').innerHTML = `<p class="lb-sum">${d.players} finished, ${d.solved} solved</p>${me}` +
