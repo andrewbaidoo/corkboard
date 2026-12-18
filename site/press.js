@@ -2,7 +2,9 @@
    Every button, link and card gets the class "down" while it is held, and for at least a moment after a quick tap,
    so the press always shows (the styles say what down looks like). Corkboard.cue('pick') plays the buzz and the sound
    for a moment in a game. Each part does nothing where it is switched off or the device can't do it.
-   The switches live in the footer: sound is off until a visitor turns it on, vibration is on where a phone can buzz. */
+   The switches live in the footer: sound is off until a visitor turns it on, vibration is on where a phone can buzz.
+   iPhones can't vibrate for a website at all; the one thing they allow is the tick of a native switch, so there
+   every card and button carries an invisible switch that the visitor's own tap flips (see Ticks below). */
 (() => {
 'use strict';
 const site = window.Corkboard = window.Corkboard || {};
@@ -52,13 +54,41 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') up(); }, true);
 addEventListener('blur', up);
 
-// Vibration, on phones that can do it (Android; iPhones don't let websites vibrate).
+// Vibration, on phones that can do it (Android).
 const coarse = matchMedia('(pointer: coarse)');
-const canBuzz = () => typeof navigator.vibrate === 'function' && coarse.matches;
+const vibrates = () => typeof navigator.vibrate === 'function' && coarse.matches;
 const BUZZ = {press: 7, pick: 10, unpick: 6, solve: [12, 70, 12], wrong: 80, stamp: 26, win: [14, 60, 14, 60, 30]};
 function buzz(kind) {
-  if (!canBuzz() || document.hidden || !pref('buzz') || !BUZZ[kind]) return;
+  if (!vibrates() || document.hidden || !pref('buzz') || !BUZZ[kind]) return;
   try { navigator.vibrate(BUZZ[kind]); } catch (e) {}
+}
+
+// Ticks, on iPhones. Flipping an <input type=checkbox switch> plays the system tick, and since iOS 26.5 only when the
+// visitor's own tap flips it, never a click from script. So each card and button gets an invisible label wired to a
+// hidden switch, laid over the whole button: the tap lands on the label, the switch flips and the phone ticks, and the
+// tap still reaches the button as usual. The switch's own click goes no further, so nothing happens twice.
+// One light tick per tap is all an iPhone gives a web page: no double tick for a solved group, no long one for a mistake.
+// iPads have no tick to give, and announce themselves as Macs, so they are left alone. Links don't get one either.
+const iphone = /iPhone|iPod/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
+const canBuzz = () => vibrates() || iphone;
+// Only type=button: a label inside a submit button would take over the tap, and the form would not send.
+const TICK = 'button[type=button]:is(.rh-card,.kn-card,.btn,.rh-btn,.kn-btn,.rh-chip,.kn-chip),.theme button[type=button]';
+function ticks() {
+  if (!iphone) return;
+  if (!pref('buzz')) { document.querySelectorAll('.tick').forEach(t => t.remove()); return; }
+  document.querySelectorAll(TICK).forEach(el => {
+    if (el.querySelector(':scope > .tick')) return;
+    const t = document.createElement('label');
+    t.className = 'tick';
+    t.setAttribute('aria-hidden', 'true');
+    t.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+    el.append(t);
+  });
+}
+if (iphone) {
+  document.addEventListener('click', e => { if (e.target.matches && e.target.matches('.tick > input')) e.stopPropagation(); }, true);
+  new MutationObserver(recs => { if (recs.some(r => r.addedNodes.length || r.removedNodes.length)) ticks(); })
+    .observe(document.documentElement, {childList: true, subtree: true});
 }
 
 // Sound, made on the spot with Web Audio, so there are no sound files to load.
@@ -209,11 +239,13 @@ document.addEventListener('click', e => {
   const n = b.dataset.sense, on = !pref(n);
   setPref(n, on);
   paint();
+  if (n === 'buzz') ticks();
   if (on && n === 'sound') play('pick', {n: 1});
   if (on && n === 'buzz') buzz('solve');
 });
-addEventListener('storage', e => { if (e.key === KEYS.sound[0] || e.key === KEYS.buzz[0]) paint(); });
+addEventListener('storage', e => { if (e.key === KEYS.sound[0] || e.key === KEYS.buzz[0]) { paint(); ticks(); } });
 coarse.addEventListener && coarse.addEventListener('change', paint);
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
+const start = () => { paint(); ticks(); };
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 site.senses = {paint, on: pref};
 })();
