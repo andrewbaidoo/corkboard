@@ -23,7 +23,7 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `site/feel.js` | The springy movements both games share: cards gliding, solved groups landing, spent pins falling. Built on Motion; does nothing with reduced motion. |
 | `site/icons.js` | The interface icons, shapes from Lucide (ISC licence). |
 | `site/press.js` | How pressing feels: buttons sink into their edge and spring back, a light buzz on Android phones, and optional sounds made with Web Audio. The footer switches for sound (off until turned on) and vibration live here. |
-| `.github/workflows/keep-awake.yml` | A daily read of both leaderboards, so the free Supabase database never pauses for lack of activity. A failed read means the database is down, and GitHub emails the owner. |
+| `.github/workflows/keep-awake.yml` | A daily read of both leaderboards, so the free Supabase database never pauses for lack of activity. A failed read means the database is down, and GitHub emails the owner. Each run also switches the job back on, so GitHub never turns it off after 60 quiet days. |
 | `site/vendor/` | The Supabase client library (MIT licence), loaded only when a page needs it, and a small build of Motion (MIT licence) with only its animate, spring and stagger. |
 | `fonts/` | Archivo, one variable font file used in three widths, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares it; the licence sits beside the files. |
 | `privacy.html` | What the site keeps about players, who handles it, and how to download or delete it. |
