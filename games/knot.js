@@ -148,6 +148,8 @@ function mount(root, opts = {}) {
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
   let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0;
   const F = (window.Corkboard || {}).feel || null;   // springy movements, when Motion loaded
+  let armT = 0;
+  const cue = (kind, o) => { const c = (window.Corkboard || {}).cue; if (c) c(kind, o); };   // the buzz and the sound for a moment (site/press.js)
   let pinsShown = null;   // pins on show; null after a new case starts, so its pins appear without falling
   let D = null;        // the groups: P[cur] in practice; in a daily knot, each group arrives from the server once it is found
   let tiedNow = [];    // daily knot in play: cards the server says are knots waiting for their second group
@@ -286,6 +288,7 @@ function mount(root, opts = {}) {
     g.order = g.order.filter(w => !leaving.includes(w));
     sel = sel.filter(w => !words.includes(w));
     flip(() => render(k, newlyTied));
+    cue(g.status === 'lost' ? 'reveal' : 'solve', {n: g.found.length});
     save();
   }
   // Daily knots: the server holds the answers, checks each guess and hands back the board afterwards.
@@ -325,11 +328,17 @@ function mount(root, opts = {}) {
     if (g.wrong.includes(key)) { toast('Already guessed!'); return; }
     busy = true;
     meta();
+    let settled = false;
     const req = daily.guess(sel.slice()).then(s => ({s}), e => ({e}));
+    req.then(() => { settled = true; });
     const els = [...board.querySelectorAll('.kn-card')].filter(el => sel.includes(el.dataset.w));
     els.forEach((el, k) => setTimeout(() => el.classList.add('kn-hop'), reduced() ? 0 : k * 90));
     await wait(els.length * 90 + 300);
+    const sub = act('submit');
+    if (!settled && alive) { sub.classList.add('kn-checking'); sub.textContent = 'Checking…'; }
     const {s, e} = await req;
+    sub.classList.remove('kn-checking');
+    sub.textContent = 'Submit';
     if (!alive) return;
     els.forEach(el => el.classList.remove('kn-hop'));
     if (e || !s) { toast(e ? e.message : 'Something went wrong. Try again.', 3200); busy = false; meta(); return; }
@@ -345,6 +354,7 @@ function mount(root, opts = {}) {
         save();
         await wait(650);
         if (!alive) return;
+        cue('win');
         busy = false;
         meta();
         openResult(s);
@@ -355,6 +365,7 @@ function mount(root, opts = {}) {
       g.wrong = s.wrong.slice();
       g.mistakes = s.mistakes;
       els.forEach(el => el.classList.add('kn-shake'));
+      cue('wrong');
       if (s.result === 'one_away') toast('One away…');
       await wait(400);
       if (!alive) return;
@@ -410,6 +421,7 @@ function mount(root, opts = {}) {
         save();
         await wait(650);
         if (!alive) return;
+        cue('win');
         busy = false;
         meta();
         openResult();
@@ -421,6 +433,7 @@ function mount(root, opts = {}) {
       g.wrong.push(key);
       g.mistakes++;
       els.forEach(el => el.classList.add('kn-shake'));
+      cue('wrong');
       if (best === 3) toast('One away…');
       await wait(400);
       if (!alive) return;
@@ -524,6 +537,17 @@ function mount(root, opts = {}) {
     else return;
     c.setAttribute('aria-pressed', String(k < 0));
     meta();
+    cue(k < 0 ? 'pick' : 'unpick', {n: sel.length});
+    if (k < 0 && sel.length === 4) arm();
+  }
+  function arm() {
+    const b = act('submit');
+    if (!b || b.disabled) return;
+    b.classList.remove('kn-armed');
+    void b.offsetWidth;
+    b.classList.add('kn-armed');
+    clearTimeout(armT);
+    armT = setTimeout(() => b.classList.remove('kn-armed'), 800);
   }
   async function copy(btn) {
     const text = `Knot ${daily ? `Daily No. ${daily.number}` : `No. ${cur + 1}`}\n` + g.guesses.map(r => rowCells(r).map(c => c === 'k' ? KNOT : EMO[+c]).join('')).join('\n');
@@ -557,10 +581,10 @@ function mount(root, opts = {}) {
       case 'submit': submit(); break;
       case 'retry': loadDaily(); break;
       case 'shuffle':
-        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }, {tilt: true, stagger: .014}); save(); }
+        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }, {tilt: true, stagger: .014}); save(); cue('shuffle'); }
         break;
       case 'deselect':
-        if (!busy && g) { sel = []; board.querySelectorAll('.kn-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
+        if (!busy && g) { if (sel.length) cue('clear', {n: sel.length}); sel = []; board.querySelectorAll('.kn-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
         break;
       case 'result': if (!busy && g) openResult(); break;
       case 'again': replay(); break;

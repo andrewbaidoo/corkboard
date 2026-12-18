@@ -140,7 +140,7 @@
   <div class="foot-in">
     <a class="brand" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="13.5" cy="20.5" rx="6" ry="2" fill="rgba(0,0,0,.3)"/><circle cx="12" cy="10.5" r="8" fill="#c8302a"/><circle cx="9.4" cy="7.8" r="2.6" fill="#ff9d90"/></svg><span>Corkboard</span></a>
     <nav aria-label="Footer"><a href="#">Games</a><a href="#daily" data-online>Daily</a><a href="#leaderboard" data-online>Leaderboard</a><a href="#red-herring">Red Herring</a><a href="#knot">Knot</a><a href="#account" data-online>Account</a><a href="privacy.html">Privacy</a></nav>
-    <div class="theme" role="radiogroup" aria-label="Colours" data-theme-switch></div>
+    <div class="switches"><div class="theme" role="radiogroup" aria-label="Colours" data-theme-switch></div><div class="theme" role="group" aria-label="Sound and vibration" data-senses></div></div>
     <p>Your progress is saved in this browser<span data-online>, and in your account if you sign in</span>. © <span id="yr">2026</span> Corkboard</p>
   </div>
 </footer>
@@ -148,6 +148,7 @@
 <script src="site/vendor/motion.js"></script>
 <script src="site/feel.js"></script>
 <script src="site/icons.js"></script>
+<script src="site/press.js"></script>
 <script src="games/red-herring.js"></script>
 <script src="games/knot.js"></script>
 <script src="site/cloud.js"></script>
@@ -333,7 +334,7 @@ addEventListener('hashchange', () => {
   const next = where(parse()), same = next === shown;
   shown = next;
   if (same || !document.startViewTransition || calm() || document.hidden) { route(); return; }
-  document.startViewTransition(route);
+  document.startViewTransition(route).ready.catch(() => {});   // a quick second click skips the first transition; that's fine
 });
 
 // Colours: follow the device, or keep Corkboard light or dark. A new choice spreads out from the button in a circle.
