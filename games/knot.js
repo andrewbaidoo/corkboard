@@ -159,6 +159,7 @@ function mount(root, opts = {}) {
     ref('after').innerHTML = `<button class="kn-btn kn-go" data-act="result" type="button">See the loop</button><a class="kn-btn" href="${daily.boardHref}">Leaderboard</a><a class="kn-btn" href="#daily">All dailies</a>`;
     act('next-close').outerHTML = `<a class="kn-btn" href="${daily.boardHref}">Leaderboard</a>`;
     root.querySelector('.kn-again').hidden = true;
+    ref('lede').hidden = true;   // until the knot arrives: an older daily gets a line, today's gets none
     howD.querySelector('.kn-small').textContent = 'Colours only tell the groups apart. A new daily knot comes out every day at midnight, the same for everyone.';
     ref('rText').insertAdjacentHTML('afterend', '<p class="kn-note" data-ref="rNote" hidden></p>');
   }
@@ -300,7 +301,9 @@ function mount(root, opts = {}) {
     const order = Array.isArray(mine) && mine.length === s.board.length && s.board.every(w => mine.includes(w)) ? mine.slice() : s.board.slice();
     g = {order, found: s.solved.map(x => x.i), mistakes: s.mistakes, guesses: s.grid || [], wrong: s.wrong.slice(), status: s.status};
     if (g.status === 'lost' && complete()) { g.found.push(...[0, 1, 2, 3].filter(k => !g.found.includes(k))); g.order = []; }
-    ref('lede').textContent = daily.lede(s);
+    const lede = daily.lede(s);
+    ref('lede').textContent = lede;
+    ref('lede').hidden = !lede;
     render();
   }
   async function submitDaily() {
