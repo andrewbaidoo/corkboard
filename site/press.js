@@ -57,10 +57,18 @@ addEventListener('blur', up);
 // Vibration, on phones that can do it (Android).
 const coarse = matchMedia('(pointer: coarse)');
 const vibrates = () => typeof navigator.vibrate === 'function' && coarse.matches;
-const BUZZ = {press: 7, pick: 10, unpick: 6, solve: [12, 70, 12], wrong: 80, stamp: 26, win: [14, 60, 14, 60, 30]};
-function buzz(kind) {
-  if (!vibrates() || document.hidden || !pref('buzz') || !BUZZ[kind]) return;
-  try { navigator.vibrate(BUZZ[kind]); } catch (e) {}
+// Every solved group lands with a thump, a little heavier each time, and its two tacks tick in after it. When a case is
+// closed the four bands tick in turn, the stamp comes down with a heavy thud and a little trill, and the result card
+// ticks once per row as it fills.
+const BUZZ = {press: 7, pick: 10, unpick: 6, wrong: 80,
+  solve: o => [20 + 4 * Math.min(4, Math.max(1, o.n || 1)), 70, 14, 60, 14],
+  roll: [10, 100, 10, 100, 10, 100, 10],
+  stamp: [55, 90, 14, 60, 14, 60, 30],
+  tally: o => [0, 200, ...Array.from({length: Math.min(8, o.n || 4) * 2 - 1}, (_, i) => i % 2 ? 62 : 8)]};   // waits for the rows to start
+function buzz(kind, o = {}) {
+  const p = typeof BUZZ[kind] === 'function' ? BUZZ[kind](o) : BUZZ[kind];
+  if (!vibrates() || document.hidden || !pref('buzz') || !p) return;
+  try { navigator.vibrate(p); } catch (e) {}
 }
 
 // Ticks, on iPhones. Flipping an <input type=checkbox switch> plays the system tick, and since iOS 26.5 only when the
@@ -187,7 +195,15 @@ const SOUNDS = {
   unpick: t => { tone(t, {type: 'triangle', f: 600, to: 900, glide: .03, peak: .2, decay: .045}); hiss(t, {f: 4500, q: 1.4, peak: .14, decay: .008}); },
   clear: (t, o) => { for (let k = 0; k < Math.min(4, o.n || 1); k++) SOUNDS.unpick(t + k * .045); },
   shuffle: t => { hiss(t, {f: 900, to: 3000, q: .6, peak: .2, attack: .06, decay: .22}); rustle(t, .3, 11, .32); },
-  solve: (t, o) => { pluck(t, G[Math.min(3, Math.max(0, (o.n || 1) - 1))], .4); pin(t + .1, 1.3, .24); pin(t + .18, 1.4, .2); },
+  solve: (t, o) => {   // the string plucked, a brighter note on top, and the two tacks going in
+    const f = G[Math.min(3, Math.max(0, (o.n || 1) - 1))];
+    pluck(t, f, .4);
+    pluck(t + .03, f * 2, .13);
+    pin(t + .1, 1.3, .24);
+    pin(t + .18, 1.4, .2);
+  },
+  roll: t => { for (let k = 0; k < 4; k++) pin(t + k * .11, 1.15 + k * .1, .2); },   // each band's tacks hop in turn
+  tally: (t, o) => { for (let k = 0; k < Math.min(8, o.n || 4); k++) tone(t + .2 + k * .07, {type: 'triangle', f: 1500 + k * 140, to: 1350 + k * 126, peak: .14, decay: .04}); },
   reveal: t => pluck(t, 196, .3, .992),
   wrong: t => {
     [[0, 1, .38], [.12, .86, .3]].forEach(([at, low, peak]) => {   // two wooden knocks, the second lower: no
@@ -204,16 +220,16 @@ const SOUNDS = {
     tone(t, {type: 'triangle', f: 220, to: 110, glide: .1, peak: .35, decay: .15});
     strum(t + .07, [196, 293.66, 392, 493.88, 587.33], .2);
     rustle(t + .12, .8, 16, .1);
-  },
-  win: t => strum(t, [196, 293.66, 392, 493.88, 587.33, 783.99], .22)
+  }
 };
 function play(kind, o = {}) {
   if (!SOUNDS[kind] || document.hidden || !pref('sound') || !engine()) return;
   try { SOUNDS[kind](ac.currentTime + .005, o); } catch (e) {}
 }
 
-// A moment in a game: pick, unpick, clear, shuffle, solve, reveal, wrong, stamp or win. o.n says which pin or group it was.
-site.cue = (kind, o = {}) => { buzz(kind); play(kind, o); };
+// A moment in a game: pick, unpick, clear, shuffle, solve, reveal, wrong, roll, stamp or tally.
+// o.n says which pin or group it was, or how many rows the result card has.
+site.cue = (kind, o = {}) => { buzz(kind, o); play(kind, o); };
 
 // The footer switches: sound for everyone, vibration only where a phone can buzz.
 const ICONS = {sound: ['volume', 'mute'], buzz: ['vibrate', 'still']};

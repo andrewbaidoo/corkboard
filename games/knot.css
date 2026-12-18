@@ -113,6 +113,14 @@
 /* Knot's own pieces: tied cards and their badge, and the loop in the help and result sheets */
 .kn-card.kn-tied{background:color-mix(in srgb,var(--paper) 86%,var(--red));box-shadow:var(--tile),inset 0 0 0 2px color-mix(in srgb,var(--red) 55%,transparent)}
 .kn-card.kn-tied[aria-pressed=true]{background:var(--sel);box-shadow:var(--raised),inset 0 0 0 2px color-mix(in srgb,var(--red) 70%,transparent)}
+/* The win: the UNTIED stamp (the burst of paper scraps is in base.css). */
+.kn-stamp{position:absolute;left:50%;top:50%;z-index:2;pointer-events:none;transform:translate(-50%,-50%) rotate(-9deg);mix-blend-mode:multiply}
+.kn-stamp.kn-set{opacity:.5;transition:opacity .8s ease .3s}
+.kn-stamp div{padding:10px 22px 9px;border:4px solid currentColor;border-radius:10px;outline:2px solid currentColor;outline-offset:4px;color:var(--red);text-align:center;text-transform:uppercase;font-family:var(--sans);font-stretch:var(--narrow);filter:url(#kn-ink)}
+.kn-stamp b{display:block;font-size:clamp(38px,11vw,68px);font-weight:900;line-height:.95;letter-spacing:.06em;white-space:nowrap}
+.kn-stamp small{display:block;margin-top:5px;font-size:clamp(12px,3vw,15px);font-weight:700;letter-spacing:.22em;white-space:nowrap}
+.kn-stamp[hidden]{display:none}
+.kn-defs{position:absolute;width:0;height:0;overflow:hidden}
 .kn-badge{position:absolute;top:3px;right:5px;width:26px;height:13px;overflow:visible}
 .kn-badge path{fill:none;stroke:var(--red);stroke-width:2;stroke-linecap:round}
 .kn-badge circle{fill:var(--red)}

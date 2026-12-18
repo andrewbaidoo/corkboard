@@ -97,6 +97,11 @@ button,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 .theme button:hover{color:var(--ink)}
 .theme button:is([aria-checked=true],[aria-pressed=true]){background:var(--paper);color:var(--pi);box-shadow:var(--tile)}
 .theme button:is(:active,.down){scale:.86;--now:var(--press-in)}
+/* Bursts of paper scraps and pins (Corkboard.feel.burst), for a solved group and a closed case */
+.fx-bits{position:fixed;inset:0;z-index:40;overflow:hidden;pointer-events:none;perspective:600px}
+.fx-bit{position:absolute;margin:-8px 0 0 -5px;border-radius:2px;box-shadow:0 1px 0 rgba(0,0,0,.18)}
+.fx-pin{border-radius:50%;background:var(--pin)}
+.fx-ring{position:absolute;border:3px solid var(--red);border-radius:50%;opacity:0}
 /* iPhone ticks (site/press.js): an invisible label over the whole button, wired to a hidden switch that the tap flips */
 .btn,.rh-chip,.kn-chip,.theme button{position:relative}
 .tick{position:absolute;inset:0;z-index:5;border-radius:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
