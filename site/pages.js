@@ -30,28 +30,149 @@ function statusText(game, x) {
   return game === 'knot' ? 'Still tied' : 'Got away';
 }
 
+// The red string between today's two pins: a short rope that hangs between them and swings when the pointer brushes it.
+// Returns a cleanup function. With reduced motion, or on a narrow screen where the tickets stack, it just hangs still.
+let strungBefore = false;
+function rope(el) {
+  const svg = el.querySelector('.t-string'), path = svg && svg.querySelector('path');
+  const tacks = [...el.querySelectorAll('.ticket .tack')];
+  if (!path || tacks.length < 2) return () => {};
+  const N = 12, P = [], O = [], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let A = null, B = null, rest = 0, raf = 0, still = 0, alive = true, ptr = null, box = null;
+  const firstTime = !strungBefore && !calm && !!(site.feel && site.feel.live());
+  strungBefore = true;
+  function anchors() {
+    box = el.getBoundingClientRect();
+    const c = t => { const r = t.getBoundingClientRect(); return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top]; };
+    return [c(tacks[0]), c(tacks[1])];
+  }
+  function draw() {
+    let d = `M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`;
+    for (let i = 1; i < N; i++) d += `Q${P[i][0].toFixed(1)} ${P[i][1].toFixed(1)} ${((P[i][0] + P[i + 1][0]) / 2).toFixed(1)} ${((P[i][1] + P[i + 1][1]) / 2).toFixed(1)}`;
+    path.setAttribute('d', d + `L${P[N][0].toFixed(1)} ${P[N][1].toFixed(1)}`);
+  }
+  function step() {
+    let moved = 0;
+    for (let i = 1; i < N; i++) {
+      const vx = (P[i][0] - O[i][0]) * .975, vy = (P[i][1] - O[i][1]) * .975;
+      O[i] = P[i].slice();
+      P[i][0] += vx;
+      P[i][1] += vy + .03;   // gravity
+      moved += Math.abs(vx) + Math.abs(vy);
+    }
+    if (ptr && ptr.fresh) {   // the pointer brushes the string along the way it is moving
+      for (let i = 1; i < N; i++) {
+        const dx = P[i][0] - ptr.x, dy = P[i][1] - ptr.y, dist = Math.hypot(dx, dy);
+        if (dist < 34) { const k = (1 - dist / 34) * .35; P[i][0] += ptr.vx * k; P[i][1] += ptr.vy * k; moved += 1; }
+      }
+      ptr.fresh = false;
+    }
+    for (let it = 0; it < 24; it++) {
+      P[0] = A.slice(); P[N] = B.slice();
+      for (let i = 0; i < N; i++) {
+        const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, f = (len - rest) / len / 2;
+        if (i > 0) { a[0] += dx * f; a[1] += dy * f; }
+        if (i + 1 < N) { b[0] -= dx * f; b[1] -= dy * f; }
+      }
+    }
+    return moved;
+  }
+  function loop() {
+    raf = 0;
+    if (!alive) return;
+    const moved = step();
+    draw();
+    still = moved < .03 ? still + 1 : 0;
+    if (still < 30) raf = requestAnimationFrame(loop);
+  }
+  const wake = () => { if (!raf && alive && !calm) { still = 0; raf = requestAnimationFrame(loop); } };
+  function setup(settle) {
+    [A, B] = anchors();
+    const span = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    svg.setAttribute('viewBox', `0 0 ${Math.max(1, el.clientWidth)} ${Math.max(1, el.clientHeight)}`);
+    if (!(span > 0)) { path.removeAttribute('d'); return; }
+    rest = span / N;   // pulled taut; gravity still bows it a little between the pins
+    for (let i = 0; i <= N; i++) { const t = i / N; P[i] = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; O[i] = P[i].slice(); }
+    if (settle) for (let k = 0; k < 500; k++) step();
+    draw();
+  }
+  setup(!firstTime);
+  if (firstTime) {   // on the first visit the string appears once both pins are in, then drops into place
+    path.style.opacity = '0';
+    setTimeout(() => { if (!alive) return; path.animate([{opacity: 0}, {opacity: 1}], {duration: 200}); path.style.opacity = ''; wake(); }, 700);
+  }
+  const onMove = e => {
+    if (!box || calm) return;
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    const near = x > Math.min(A[0], B[0]) - 40 && x < Math.max(A[0], B[0]) + 40 && y > Math.min(A[1], B[1]) - 40 && y < Math.max(A[1], B[1]) + 60;
+    const last = ptr;
+    ptr = {x, y, vx: last ? Math.max(-24, Math.min(24, x - last.x)) : 0, vy: last ? Math.max(-24, Math.min(24, y - last.y)) : 0, fresh: !!last && near};
+    if (near) wake();
+  };
+  const onScroll = () => { box = el.getBoundingClientRect(); };
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = 0; setup(true); });
+  ro.observe(el);
+  addEventListener('pointermove', onMove, {passive: true});
+  addEventListener('scroll', onScroll, {passive: true});
+  return () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove); removeEventListener('scroll', onScroll); };
+}
+
 // Today's two puzzles as tickets, used on the home page and the Daily page. Returns a cleanup function.
+// The first time they appear they are pinned up one after the other; later updates only change their words.
+let pinnedBefore = false;
 pages.tickets = function (el) {
   const c = cloud();
   if (!c) { el.hidden = true; return () => {}; }
   const {today, number, pretty, untilTomorrow, launch} = c.dates;
-  let alive = true, timer = 0;
+  let alive = true, timer = 0, unrope = () => {};
+  const label = (game, st) => st && (st.status === 'won' || st.status === 'lost') ? 'See your result' : st && st.status === 'play' ? `Finish today’s ${UNIT[game]}` : `Play today’s ${UNIT[game]}`;
+  const when = day => `${pretty(day, true)} · new puzzles in ${untilTomorrow()}`;
+  function pinUp() {
+    const F = site.feel, M = window.Motion;
+    if (pinnedBefore || !F || !F.live() || !M) { pinnedBefore = true; return; }
+    pinnedBefore = true;
+    el.querySelectorAll('.ticket').forEach((t, k) => {
+      M.animate(t, {transform: [`translateY(22px) rotate(${k ? 2 : -2}deg)`, 'none'], opacity: [0, 1]}, {type: M.spring, bounce: .3, duration: .7, delay: .08 + k * .1})
+        .then(() => { t.style.removeProperty('transform'); t.style.removeProperty('opacity'); }, () => {});
+      const tack = t.querySelector('.tack');
+      if (tack) M.animate(tack, {transform: ['translateY(-16px) scale(1.6)', 'none'], opacity: [0, 1]}, {type: M.spring, bounce: .5, duration: .5, delay: .38 + k * .1})
+        .then(() => { tack.style.removeProperty('transform'); tack.style.removeProperty('opacity'); }, () => {});
+    });
+  }
   function draw(status) {
     const day = today(), n = number(day);
     if (n < 1) {
+      unrope();
+      unrope = () => {};
       el.innerHTML = `<p class="t-wait">The first daily puzzles come out on ${esc(pretty(launch, true))}.</p>`;
       return;
     }
+    if (el.querySelector('.ticket')) {   // already pinned up: just bring the words up to date
+      GAMES.forEach(game => {
+        const t = el.querySelector(`.t-${game}`), st = status && status[game];
+        if (!t) return;
+        const line = t.querySelector('.t-st');
+        line.className = `t-st ${st ? st.status : 'new'}`;
+        line.textContent = statusText(game, st);
+        t.querySelector('.t-go').textContent = label(game, st);
+      });
+      const w = el.querySelector('[data-when]');
+      if (w) w.textContent = when(day);
+      return;
+    }
     el.innerHTML = GAMES.map(game => {
-      const st = status && status[game], done = st && (st.status === 'won' || st.status === 'lost');
+      const st = status && status[game];
       return `<a class="ticket t-${game}" href="#${game}-daily">
         <i class="tack" aria-hidden="true"></i>
         <span class="t-info"><span class="t-game">${OF_THE_DAY[game]}</span>
         <span class="t-st ${st ? st.status : 'new'}">${esc(statusText(game, st))}</span></span>
-        <span class="t-go">${done ? 'See your result' : st && st.status === 'play' ? `Finish today’s ${UNIT[game]}` : `Play today’s ${UNIT[game]}`}</span>
+        <span class="t-go">${label(game, st)}</span>
       </a>`;
-    }).join('') + `<svg class="t-string" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0Q50 13 100 0"/></svg>
-      <p class="t-when"><span data-when>${esc(pretty(day, true))} · new puzzles in ${untilTomorrow()}</span> <a href="#leaderboard">Leaderboard</a></p>`;
+    }).join('') + `<svg class="t-string" aria-hidden="true"><path/></svg>
+      <p class="t-when"><span data-when>${esc(when(day))}</span> <a href="#leaderboard">Leaderboard</a></p>`;
+    pinUp();
+    unrope();
+    unrope = rope(el);
   }
   async function refresh() {
     draw(null);
@@ -69,9 +190,9 @@ pages.tickets = function (el) {
   timer = setInterval(() => {
     if (today() !== lastDay) { lastDay = today(); refresh(); return; }
     const w = el.querySelector('[data-when]');
-    if (w) w.textContent = `${pretty(lastDay, true)} · new puzzles in ${untilTomorrow()}`;
+    if (w) w.textContent = when(lastDay);
   }, 30000);
-  return () => { alive = false; clearInterval(timer); };
+  return () => { alive = false; clearInterval(timer); unrope(); };
 };
 
 // The lede over a daily board, and the note in its result.

@@ -30,6 +30,7 @@ const EMO = ['🟨', '🟦', '🟧', '🟪'], KNOT = '🪢';
 const KEY = 'knot-v1';
 const BADGE = '<svg class="kn-badge" viewBox="0 0 28 14" aria-hidden="true"><path d="M2 7c5-8 9-8 12 0s7 8 12 0"/><circle cx="14" cy="7" r="2.6"/></svg>';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ICON = (name, alt = '') => (window.Corkboard && window.Corkboard.icon && window.Corkboard.icon(name)) || alt;
 const groupsOf = i => P[i].map(g => g[1]);
 const totals = i => { const t = {}; groupsOf(i).forEach(g => g.forEach(w => { t[w] = (t[w] || 0) + 1; })); return t; };
 const rng = seed => { let s = seed % 2147483647 || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
@@ -69,11 +70,11 @@ const TEMPLATE = `
     <header class="kn-top">
       <div class="kn-title"><h1>Knot</h1></div>
       <nav class="kn-nav" aria-label="Knots">
-        <button class="kn-chip" data-act="prev" type="button" aria-label="Previous knot">‹</button>
-        <button class="kn-chip" data-act="files" type="button">No. 1 ▾</button>
-        <button class="kn-chip" data-act="next" type="button" aria-label="Next knot">›</button>
+        <button class="kn-chip" data-act="prev" type="button" aria-label="Previous knot">${ICON('prev', '‹')}</button>
+        <button class="kn-chip" data-act="files" type="button">No. 1 ${ICON('down', '▾')}</button>
+        <button class="kn-chip" data-act="next" type="button" aria-label="Next knot">${ICON('next', '›')}</button>
       </nav>
-      <button class="kn-chip kn-help" data-act="help" type="button" aria-label="How to play">?</button>
+      <button class="kn-chip kn-help" data-act="help" type="button" aria-label="How to play">${ICON('help', '?')}</button>
     </header>
     <p class="kn-lede" data-ref="lede">Find four groups of four. The groups join in a loop, so four cards belong to two groups.</p>
     <div class="kn-stage">
@@ -82,7 +83,7 @@ const TEMPLATE = `
     </div>
     <div class="kn-mist">Mistakes remaining <span class="kn-sr" data-ref="mleft">4</span><span class="kn-pins" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
     <div class="kn-ctrl" data-ref="play">
-      <button class="kn-btn" data-act="shuffle" type="button">Shuffle</button>
+      <button class="kn-btn" data-act="shuffle" type="button">${ICON('shuffle')}Shuffle</button>
       <button class="kn-btn" data-act="deselect" type="button" disabled>Deselect all</button>
       <button class="kn-btn kn-go" data-act="submit" type="button" disabled>Submit</button>
     </div>
@@ -95,7 +96,7 @@ const TEMPLATE = `
 
   <dialog class="kn-dialog" data-ref="how" aria-labelledby="kn-howT">
     <div class="kn-sheet">
-      <button class="kn-x" data-act="close" type="button" aria-label="Close">×</button>
+      <button class="kn-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="kn-howT">How to play</h2>
       <p>Twelve cards hide four groups of four. The groups join in a loop: each one shares a card with the next. Those four shared cards are knots, and each knot belongs to two groups.</p>
       <ul>
@@ -111,13 +112,13 @@ const TEMPLATE = `
 
   <dialog class="kn-dialog" data-ref="result" aria-labelledby="kn-rT">
     <div class="kn-sheet">
-      <button class="kn-x" data-act="close" type="button" aria-label="Close">×</button>
+      <button class="kn-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="kn-rT" data-ref="rTitle">Untied</h2>
       <p data-ref="rText"></p>
       <div data-ref="ring"></div>
       <div class="kn-rows" data-ref="rows" role="img" aria-label="Your guesses, one row per guess; a twist of string marks a knot card"></div>
       <div class="kn-ctrl">
-        <button class="kn-btn kn-go" data-act="copy" type="button">Copy result</button>
+        <button class="kn-btn kn-go" data-act="copy" type="button">${ICON('copy')}Copy result</button>
         <button class="kn-btn" data-act="next-close" type="button">Next knot</button>
       </div>
       <textarea class="kn-copybox" data-ref="copyBox" rows="6" readonly hidden aria-label="Result to copy"></textarea>
@@ -127,7 +128,7 @@ const TEMPLATE = `
 
   <dialog class="kn-dialog" data-ref="files" aria-labelledby="kn-fT">
     <div class="kn-sheet">
-      <button class="kn-x" data-act="close" type="button" aria-label="Close">×</button>
+      <button class="kn-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="kn-fT">Knot files</h2>
       <p data-ref="tally"></p>
       <div class="kn-files" data-ref="fileGrid"></div>
@@ -146,6 +147,8 @@ function mount(root, opts = {}) {
   const ctx = document.createElement('canvas').getContext('2d');
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
   let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0;
+  const F = (window.Corkboard || {}).feel || null;   // springy movements, when Motion loaded
+  let pinsShown = null;   // pins on show; null after a new case starts, so its pins appear without falling
   let D = null;        // the groups: P[cur] in practice; in a daily knot, each group arrives from the server once it is found
   let tiedNow = [];    // daily knot in play: cards the server says are knots waiting for their second group
   // Today's daily is "Knot of the day"; an older one keeps its number.
@@ -213,12 +216,20 @@ function mount(root, opts = {}) {
         const cls = 'kn-card' + (tied ? ' kn-tied' : '') + (newlyTied.includes(w) ? ' kn-new' : '');
         return `<button type="button" class="${cls}" data-w="${w}" aria-pressed="${sel.includes(w)}" aria-label="${w}${tied ? ', knot, belongs to one more group' : ''}"><span>${w}</span>${tied ? BADGE : ''}</button>`;
       }).join('');
+    if (newBand > -1 && F) F.land(board.querySelector('.kn-fresh'));
     fit();
     meta();
   }
   function meta() {
     const done = !!g && g.status !== 'play', left = 4 - (g ? g.mistakes : 0);
-    pins.forEach((p, k) => p.classList.toggle('kn-gone', k >= left));
+    const was = pinsShown;
+    pinsShown = left;
+    pins.forEach((p, k) => {
+      if (k >= left && was !== null && k < was && F && !p.dataset.falling) {
+        p.dataset.falling = '1';
+        F.drop(p, () => { delete p.dataset.falling; p.classList.toggle('kn-gone', k >= pinsShown); });
+      } else if (!p.dataset.falling) p.classList.toggle('kn-gone', k >= left);
+    });
     ref('mleft').textContent = String(left);
     ref('play').hidden = done;
     ref('after').hidden = !done;
@@ -227,14 +238,15 @@ function mount(root, opts = {}) {
     act('shuffle').disabled = !g || busy;
     const f = act('files');
     if (!f) return;
-    f.textContent = `No. ${cur + 1} ▾`;
+    f.innerHTML = `No. ${cur + 1} ${ICON('down', '▾')}`;
     f.setAttribute('aria-label', `Knot ${cur + 1} of ${P.length}, choose a knot`);
   }
-  function flip(change) {
+  function flip(change, how) {
     const before = new Map();
     board.querySelectorAll('.kn-card').forEach(el => before.set(el.dataset.w, el.getBoundingClientRect()));
     change();
     if (reduced()) return;
+    if (F && F.glide(before, board.querySelectorAll('.kn-card'), el => el.dataset.w, how)) return;
     board.querySelectorAll('.kn-card').forEach(el => {
       const b = before.get(el.dataset.w);
       if (!b) return;
@@ -285,6 +297,7 @@ function mount(root, opts = {}) {
     board.innerHTML = `<div class="kn-wait"><p>${String(msg).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}</p>${retry ? '<button class="kn-btn" data-act="retry" type="button">Try again</button>' : ''}</div>`;
   }
   async function loadDaily() {
+    pinsShown = null;
     g = null;
     sel = [];
     D = [null, null, null, null];
@@ -465,7 +478,7 @@ function mount(root, opts = {}) {
     }
     ref('ring').innerHTML = ringHTML();
     ref('rows').innerHTML = g.guesses.map(r => `<div>${rowCells(r).map(c => c === 'k' ? '<i class="kn-kt"></i>' : `<i class="kn-l${+c + 1}"></i>`).join('')}</div>`).join('');
-    act('copy').textContent = 'Copy result';
+    act('copy').innerHTML = `${ICON('copy')}Copy result`;
     ref('copyBox').hidden = true;
     show(resD);
   }
@@ -484,6 +497,7 @@ function mount(root, opts = {}) {
   }
   function go(i, first) {
     if (busy || daily) return;
+    pinsShown = null;
     cur = (i + P.length) % P.length;
     store.current = cur;
     D = P[cur];
@@ -495,6 +509,7 @@ function mount(root, opts = {}) {
   }
   function replay() {
     if (busy || daily) return;
+    pinsShown = null;
     store.games[cur + 1] = fresh(cur, true);
     g = store.games[cur + 1];
     sel = [];
@@ -522,7 +537,7 @@ function mount(root, opts = {}) {
       try { ok = document.execCommand('copy'); } catch (e) {}
       if (ok) box.hidden = true;
     }
-    btn.textContent = ok ? 'Copied' : 'Copy it from the box';
+    btn.innerHTML = ok ? `${ICON('check')}Copied` : 'Copy it from the box';
   }
 
   function onClick(e) {
@@ -542,7 +557,7 @@ function mount(root, opts = {}) {
       case 'submit': submit(); break;
       case 'retry': loadDaily(); break;
       case 'shuffle':
-        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }); save(); }
+        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }, {tilt: true, stagger: .014}); save(); }
         break;
       case 'deselect':
         if (!busy && g) { sel = []; board.querySelectorAll('.kn-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }

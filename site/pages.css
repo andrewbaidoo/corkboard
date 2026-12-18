@@ -15,8 +15,8 @@
 .ticket::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;border-radius:14px 0 0 14px;background:var(--l1)}
 .ticket.t-knot::before{background:var(--l4)}
 .ticket .tack{top:-6px;left:50%;z-index:2;margin-left:-8px}
-.t-string{position:absolute;top:2px;left:calc(25% - 5.5px);z-index:1;width:calc(50% + 11px);height:14px;overflow:visible;pointer-events:none}
-.t-string path{fill:none;stroke:var(--red);stroke-width:1.6;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.t-string{position:absolute;inset:0;z-index:1;width:100%;height:100%;overflow:visible;pointer-events:none}
+.t-string path{fill:none;stroke:var(--red);stroke-width:1.6;stroke-linecap:round;filter:drop-shadow(0 1.5px 1px rgba(40,20,8,.28))}
 @media (max-width:700px){.t-string{display:none}}
 .t-info{display:flex;flex-direction:column;gap:4px;flex:1 1 170px}
 /* A narrow ticket puts its button under the name, so both tickets always share one layout */
