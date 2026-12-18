@@ -171,6 +171,7 @@ function mount(root, opts = {}) {
     ref('after').innerHTML = `<button class="rh-btn rh-go" data-act="result" type="button">See result</button><a class="rh-btn" href="${daily.boardHref}">Leaderboard</a><a class="rh-btn" href="#daily">All dailies</a>`;
     act('next-close').outerHTML = `<a class="rh-btn" href="${daily.boardHref}">Leaderboard</a>`;
     root.querySelector('.rh-again').hidden = true;
+    ref('lede').hidden = true;   // until the case arrives: an older daily gets a line, today's gets none
     howD.querySelector('.rh-small').textContent = 'A new daily case comes out every day at midnight, the same for everyone.';
     ref('rText').insertAdjacentHTML('afterend', '<p class="rh-note" data-ref="rNote" hidden></p>');
   }
@@ -415,7 +416,9 @@ function mount(root, opts = {}) {
     const order = Array.isArray(mine) && mine.length === s.board.length && s.board.every(w => mine.includes(w)) ? mine.slice() : s.board.slice();
     g = {order, solved: s.solved.map(x => x.i), mistakes: s.mistakes, guesses: s.grid || [], wrong: s.wrong.slice(), status: s.status};
     if (g.status === 'lost' && D.every(Boolean)) { g.solved.push(...[0, 1, 2, 3].filter(k => !g.solved.includes(k))); g.order = []; }
-    ref('lede').textContent = daily.lede(s);
+    const lede = daily.lede(s);
+    ref('lede').textContent = lede;
+    ref('lede').hidden = !lede;
     render();
   }
   async function submitDaily() {
