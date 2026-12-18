@@ -1,0 +1,71 @@
+/* Corkboard's look, shared by every page.
+   IDEA    a modern pinboard: calm cork, crisp paper cards, and red pins and string as the only ornament
+   COLOUR  cork ground, paper and ink; pin red for pins, string and play; canary, sky, coral and lilac for groups
+   TYPE    Archivo in three widths: wide and heavy for titles, normal for text, narrow capitals for card words
+   SHAPE   tiles 8px, panels 14px, dialogs 18px, buttons round; a short shadow for tiles and a soft lift for panels */
+:root{color-scheme:light dark;
+  --cork:light-dark(#d0b088,#2d241b);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='d' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.38 0 0 0 0 0.24 0 0 0 0 0.11 3.2 0 0 0 -1.9'/%3E%3C/filter%3E%3Cfilter id='l' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.96 0 0 0 0 0.88 0 3 0 0 -1.85'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23d)' opacity='0.5'/%3E%3Crect width='256' height='256' filter='url(%23l)' opacity='0.42'/%3E%3C/svg%3E");
+  --ink:light-dark(#22190f,#f2e9db);--ink-2:light-dark(#4a3928,#cdbfae);--line:light-dark(rgba(34,25,15,.15),rgba(242,233,219,.13));
+  --paper:light-dark(#fffdf9,#f1e9dc);--pi:#22190f;--pi-2:#6b5844;--pi-line:rgba(34,25,15,.14);
+  --sel:light-dark(#22190f,#0f0b08);--sel-ink:#fff6e8;
+  --red:#c8302a;--red-hi:#d63c35;--red-ink:#a3231e;--rule:#e06a5f;
+  --l1:light-dark(#f4d267,#e6c45b);--l2:light-dark(#a8cdf1,#92bbe2);--l3:light-dark(#f4a689,#e39176);--l4:light-dark(#c3aef2,#aa96e2);
+  --frost:light-dark(rgba(255,251,245,.82),rgba(38,30,23,.84));
+  --sans:"Archivo","Archivo Fallback",system-ui,sans-serif;--narrow:68%;
+  --pin:radial-gradient(circle at 36% 32%,#ffa497 0 17%,var(--red) 38%);
+  --pin-drop:0 1.5px 0 rgba(0,0,0,.26),0 3px 4px -2px rgba(0,0,0,.4);
+  --tile:0 1px 1px light-dark(rgba(60,38,16,.16),rgba(0,0,0,.34)),0 2px 6px -2px light-dark(rgba(60,38,16,.34),rgba(0,0,0,.5));
+  --lift:0 1px 2px light-dark(rgba(60,38,16,.14),rgba(0,0,0,.3)),0 12px 28px -14px light-dark(rgba(60,38,16,.5),rgba(0,0,0,.7));
+  --bar:60px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='d' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3.2 0 0 0 -1.9'/%3E%3C/filter%3E%3Cfilter id='l' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.93 0 0 0 0 0.82 0 3 0 0 -1.9'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23d)' opacity='0.55'/%3E%3Crect width='256' height='256' filter='url(%23l)' opacity='0.11'/%3E%3C/svg%3E")}}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='d' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3.2 0 0 0 -1.9'/%3E%3C/filter%3E%3Cfilter id='l' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.93 0 0 0 0 0.82 0 3 0 0 -1.9'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23d)' opacity='0.55'/%3E%3Crect width='256' height='256' filter='url(%23l)' opacity='0.11'/%3E%3C/svg%3E")}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:calc(var(--bar) + 12px);-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--grain),var(--cork);color:var(--ink);font:400 16px/1.55 var(--sans);font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:clip}
+button,input,textarea,select{font:inherit}
+::selection{background:color-mix(in srgb,var(--red) 28%,transparent)}
+:is(a,button,input,textarea,select,[tabindex]):focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Header: a frosted strip over the cork */
+.bar{position:sticky;top:0;z-index:20;padding:0 max(16px,4vw);background:var(--frost);border-bottom:1px solid var(--line);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);color:var(--ink)}
+.bar-in{max-width:1120px;height:var(--bar);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:inline-flex;align-items:center;gap:9px;min-height:44px;color:inherit;text-decoration:none;font:800 semi-expanded 21px/1 var(--sans);letter-spacing:-.02em}
+.brand svg{width:22px;height:22px;flex:none}
+.menu{display:flex;align-items:center;gap:2px}
+.menu a{display:inline-flex;flex:none;align-items:center;min-height:44px;padding:0 12px;border-radius:999px;color:inherit;text-decoration:none;font-size:15.5px;font-weight:600;white-space:nowrap}
+.menu a:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.menu a[aria-current=page]{text-decoration:underline 2px var(--red);text-underline-offset:8px}
+.menu .pill{margin-left:8px;padding:0 18px;background:var(--red);color:#fff}
+.menu .pill:hover{background:var(--red-hi)}
+.menu .pill[aria-current=page]{text-decoration:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
+.menu .pl{flex:none}
+.offline [data-online]{display:none!important}
+@media (max-width:900px){.menu .wider{display:none}}
+@media (max-width:700px){.menu .wide{display:none}}
+@media (max-width:600px){.menu .pl{display:none}.menu .pill{margin-left:6px;padding:0 15px}}
+@media (max-width:460px){.bar-in{gap:8px}.bar .brand{gap:7px;font-size:18px}.bar .brand svg{width:18px;height:18px}.menu .pill{margin-left:4px;padding:0 11px;font-size:15px}}
+@media (max-width:380px){.bar .brand span{display:none}.bar .brand svg{width:24px;height:24px}}
+
+/* Footer: a quiet line on the cork */
+.foot{padding:0 max(16px,4vw);border-top:1px solid var(--line);color:var(--ink)}
+.foot-in{max-width:1120px;margin:0 auto;padding:24px 0 30px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 28px}
+.foot .brand{font-size:19px}
+.foot nav{display:flex;flex-wrap:wrap;gap:0 18px}
+.foot nav a{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:500;text-decoration:none}
+.foot nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.foot p{flex-basis:100%;margin:0;color:var(--ink-2);font-size:14px}
+.oops{max-width:40ch;margin:72px auto;padding:0 16px;text-align:center;font-weight:500}
+
+/* Parts used everywhere */
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 26px;border:1.5px solid var(--pi);border-radius:999px;background:var(--paper);color:var(--pi);font-size:17px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s,border-color .15s}
+.btn:hover{background:#fff}
+.btn.go{background:var(--red);border-color:var(--red);color:#fff}
+.btn.go:hover{background:var(--red-hi);border-color:var(--red-hi)}
+.btn:disabled{opacity:.55;cursor:default}
+.tack{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--pin);box-shadow:var(--pin-drop)}
+.l1{background:var(--l1)}
+.l2{background:var(--l2)}
+.l3{background:var(--l3)}
+.l4{background:var(--l4)}

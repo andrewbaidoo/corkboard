@@ -67,7 +67,7 @@ const TEMPLATE = `
 <div class="kn">
   <div class="kn-wrap">
     <header class="kn-top">
-      <div class="kn-tape"><h1>Knot</h1></div>
+      <div class="kn-title"><h1>Knot</h1></div>
       <nav class="kn-nav" aria-label="Knots">
         <button class="kn-chip" data-act="prev" type="button" aria-label="Previous knot">‹</button>
         <button class="kn-chip" data-act="files" type="button">No. 1 ▾</button>

@@ -78,7 +78,7 @@ const TEMPLATE = `
 <div class="rh">
   <div class="rh-wrap">
     <header class="rh-top">
-      <div class="rh-tape"><h1>Red Herring</h1></div>
+      <div class="rh-title"><h1>Red Herring</h1></div>
       <nav class="rh-nav" aria-label="Cases">
         <button class="rh-chip" data-act="prev" type="button" aria-label="Previous case">‹</button>
         <button class="rh-chip" data-act="files" type="button">No. 1 ▾</button>

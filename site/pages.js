@@ -15,7 +15,7 @@ const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n
 const signedIn = () => { const c = cloud(); return !!(c && c.state.user && !c.state.user.guest); };
 
 function frame(title, body, extra = '') {
-  return `<div class="pg${extra}"><div class="pg-wrap"><div class="tape pg-tape"><h1>${title}</h1></div>${body}</div></div>`;
+  return `<div class="pg${extra}"><div class="pg-wrap"><h1 class="pg-title">${title}</h1>${body}</div></div>`;
 }
 function offline(root) {
   root.innerHTML = frame('Daily', `<div class="pg-card"><p>Daily puzzles, accounts and leaderboards live on the website.</p><p><a class="btn go" href="https://corkboard.games/#daily">Open Corkboard online</a></p></div>`);
@@ -50,7 +50,8 @@ pages.tickets = function (el) {
         <span class="t-st ${st ? st.status : 'new'}">${esc(statusText(game, st))}</span></span>
         <span class="t-go">${done ? 'See your result' : st && st.status === 'play' ? `Finish today’s ${UNIT[game]}` : `Play today’s ${UNIT[game]}`}</span>
       </a>`;
-    }).join('') + `<p class="t-when"><span data-when>${esc(pretty(day, true))} · new puzzles in ${untilTomorrow()}</span> <a href="#leaderboard">Leaderboard</a></p>`;
+    }).join('') + `<svg class="t-string" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0Q50 13 100 0"/></svg>
+      <p class="t-when"><span data-when>${esc(pretty(day, true))} · new puzzles in ${untilTomorrow()}</span> <a href="#leaderboard">Leaderboard</a></p>`;
   }
   async function refresh() {
     draw(null);
