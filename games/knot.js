@@ -148,12 +148,14 @@ function mount(root, opts = {}) {
   let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0;
   let D = null;        // the groups: P[cur] in practice; in a daily knot, each group arrives from the server once it is found
   let tiedNow = [];    // daily knot in play: cards the server says are knots waiting for their second group
-  const label = () => daily ? `Daily No. ${daily.number}` : `No. ${cur + 1}`;
+  // Today's daily is "Knot of the day"; an older one keeps its number.
+  const dayName = daily ? (daily.today ? 'Knot of the day' : `Daily No. ${daily.number}`) : '';
+  const label = () => daily ? dayName : `No. ${cur + 1}`;
   const complete = () => !!D && D.every(Boolean);
   const tOf = () => { const t = {}; D.forEach(x => { if (x) x[1].forEach(w => { t[w] = (t[w] || 0) + 1; }); }); return t; };
   const isKnot = w => complete() ? tOf()[w] === 2 : tiedNow.includes(w) || D.filter(x => x && x[1].includes(w)).length === 2;
   if (daily) {
-    root.querySelector('.kn-nav').outerHTML = `<nav class="kn-nav" aria-label="Daily knot"><a class="kn-chip kn-daychip" href="#daily">Daily No. ${daily.number}</a></nav>`;
+    root.querySelector('.kn-nav').outerHTML = `<nav class="kn-nav" aria-label="Daily knot"><a class="kn-chip kn-daychip" href="#daily">${dayName}</a></nav>`;
     ref('after').innerHTML = `<button class="kn-btn kn-go" data-act="result" type="button">See the loop</button><a class="kn-btn" href="${daily.boardHref}">Leaderboard</a><a class="kn-btn" href="#daily">All dailies</a>`;
     act('next-close').outerHTML = `<a class="kn-btn" href="${daily.boardHref}">Leaderboard</a>`;
     root.querySelector('.kn-again').hidden = true;
@@ -448,7 +450,7 @@ function mount(root, opts = {}) {
     return words.map(w => t[w] === 2 ? 'k' : String(gs.findIndex(gr => gr.includes(w))));
   }
   function openResult(s) {
-    const won = g.status === 'won', m = g.mistakes, name = daily ? `Daily knot No. ${daily.number}` : `Knot ${cur + 1}`;
+    const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Knot of the day' : `Daily knot No. ${daily.number}`) : `Knot ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Great work!', 'Solid!', 'Phew!'][m] : 'Still tied';
     ref('rText').textContent = won
       ? (m ? `${name} untied with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} untied without a single mistake.`)
