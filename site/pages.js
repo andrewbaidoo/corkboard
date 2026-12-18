@@ -18,7 +18,7 @@ function frame(title, body, extra = '') {
   return `<div class="pg${extra}"><div class="pg-wrap"><h1 class="pg-title">${title}</h1>${body}</div></div>`;
 }
 function offline(root) {
-  root.innerHTML = frame('Daily', `<div class="pg-card"><p>Daily puzzles, accounts and leaderboards live on the website.</p><p><a class="btn go" href="https://corkboard.games/#daily">Open Corkboard online</a></p></div>`);
+  root.innerHTML = frame('Daily', `<div class="pg-card"><p>The daily puzzles and leaderboards are on the website.</p><p><a class="btn go" href="https://corkboard.games/#daily">Open Corkboard online</a></p></div>`);
   return {destroy() { root.innerHTML = ''; }};
 }
 
@@ -26,7 +26,7 @@ function offline(root) {
 function statusText(game, x) {
   if (!x || x.status === 'new') return 'Not played yet';
   if (x.status === 'play') return 'In progress';
-  if (x.status === 'won') return `Solved · ${mistakes(x.mistakes)}`;
+  if (x.status === 'won') return x.mistakes ? `Solved with ${mistakes(x.mistakes)}` : 'Solved without a mistake';
   return game === 'knot' ? 'Still tied' : 'Got away';
 }
 
@@ -126,7 +126,7 @@ pages.tickets = function (el) {
   const {today, number, pretty, untilTomorrow, launch} = c.dates;
   let alive = true, timer = 0, unrope = () => {};
   const label = (game, st) => st && (st.status === 'won' || st.status === 'lost') ? 'See your result' : st && st.status === 'play' ? `Finish today’s ${UNIT[game]}` : `Play today’s ${UNIT[game]}`;
-  const when = day => `${pretty(day, true)} · new puzzles in ${untilTomorrow()}`;
+  const when = day => `${pretty(day, true)}. New puzzles in ${untilTomorrow()}.`;
   function pinUp() {
     const F = site.feel, M = window.Motion;
     if (pinnedBefore || !F || !F.live() || !M) { pinnedBefore = true; return; }
@@ -198,14 +198,14 @@ pages.tickets = function (el) {
 // The lede over a daily board, and the note in its result.
 pages.lede = (game, day, s) => {
   const {today, pretty} = cloud().dates;
-  if (!s.ranked) return `The daily ${UNIT[game]} from ${pretty(day, true)}. Played now, it won’t count on the leaderboard.`;
+  if (!s.ranked) return `This ${UNIT[game]} is from ${pretty(day, true)}. If you play it now, it won’t count on the leaderboard.`;
   // Today's puzzle has no lede: the chip above the board already names it.
   if (day === today()) return '';
-  return `The daily ${UNIT[game]} for ${pretty(day, true)}.`;
+  return `This ${UNIT[game]} is from ${pretty(day, true)}.`;
 };
 pages.note = (game, day, s) => {
   const c = cloud(), href = `#leaderboard-${game}-${day}`;
-  if (s && !s.ranked) return 'Played after its day, so this one isn’t on the leaderboard.';
+  if (s && !s.ranked) return 'You played this after its day, so it isn’t on the leaderboard.';
   if (c.state.user && c.state.user.guest) return `You played as a guest, so your result isn’t on the leaderboard. <a href="#account">Sign in</a> and it will be.`;
   if (c.state.name) return `You’re on <a href="${href}">the leaderboard</a> as ${esc(c.state.name)}.`;
   return `<a href="${href}">See the leaderboard</a>`;
@@ -218,11 +218,11 @@ pages.daily = {
     if (!c) return offline(root);
     const {today, number, dayOf, pretty} = c.dates;
     root.innerHTML = frame('Daily', `
-      <p class="pg-lede">A new Red Herring case and a new Knot every day at midnight, the same for everyone. Finish one on its day and it counts on the leaderboard: fewest mistakes wins.</p>
+      <p class="pg-lede">Every day at midnight there’s a new Red Herring and a new Knot. If you finish one on the day it comes out, your result goes on the leaderboard, ranked by how few mistakes you made.</p>
       <div class="tickets" data-ref="tickets"></div>
       <section class="pg-card" aria-labelledby="pastT">
-        <h2 id="pastT">Past dailies</h2>
-        <p class="pg-small">Play any you missed. Only puzzles played on their own day count on the leaderboard.</p>
+        <h2 id="pastT">Earlier puzzles</h2>
+        <p class="pg-small">You can still play these, but only puzzles finished on their own day count on the leaderboard.</p>
         <div data-ref="past"></div>
       </section>
       <p class="pg-small pg-center" data-ref="who"></p>`);
@@ -244,8 +244,8 @@ pages.daily = {
     }
     function who() {
       const s = c.state;
-      ref('who').innerHTML = !s.user ? 'No account needed: you can play as a guest. <a href="#account">Sign in</a> to put your name on the leaderboard.'
-        : s.user.guest ? 'You’re playing as a guest. <a href="#account">Sign in</a> to put your name on the leaderboard.'
+      ref('who').innerHTML = !s.user ? 'You can play without an account. <a href="#account">Sign in</a> if you want your name on the leaderboard.'
+        : s.user.guest ? 'You’re playing as a guest. <a href="#account">Sign in</a> if you want your name on the leaderboard.'
         : s.name ? `Playing as ${esc(s.name)}. <a href="#account">Your account</a>` : '';
     }
     past(null);
@@ -288,10 +288,10 @@ pages.leaderboard = {
         <h2 id="lbAllT">All time</h2>
         <div data-ref="all"><p class="pg-small">Loading…</p></div>
       </section>
-      <p class="pg-small pg-center">Each day is ranked by fewest mistakes, and players with the same number share a place. Only puzzles finished on their own day count. All time ranks perfect solves first, then solves.</p>`);
+      <p class="pg-small pg-center">Each day, the fewer mistakes you make, the higher you rank, and people with the same number share a place. Only puzzles finished on their own day count. All time puts perfect solves first, then total solves.</p>`);
     const ref = n => root.querySelector(`[data-ref="${n}"]`);
     let alive = true;
-    ref('dayT').textContent = `Daily No.\u00a0${number(day)} · ${pretty(day).replace(' ', '\u00a0')}`;
+    ref('dayT').textContent = `Daily No.\u00a0${number(day)}, ${pretty(day).replace(' ', '\u00a0')}`;
     const step = (el, d, ok) => {
       if (ok) el.href = `#leaderboard-${game}-${d}`;
       else { el.removeAttribute('href'); el.setAttribute('aria-disabled', 'true'); }
@@ -311,13 +311,13 @@ pages.leaderboard = {
         const playLink = day === today() ? ` <a href="#${game}-daily">Play today’s ${UNIT[game]}</a>` : '';
         const me = d.me ? `<p class="lb-me">You placed ${ordinal(d.me.place)}${d.me.mistakes ? ` with ${mistakes(d.me.mistakes).toLowerCase()}` : ', without a mistake'}.</p>`
           : c.state.user && c.state.user.guest ? '<p class="lb-me">Guest results aren’t listed. <a href="#account">Sign in</a> to put your name here.</p>' : '';
-        ref('day').innerHTML = `<p class="lb-sum">${d.players} finished · ${d.solved} solved</p>${me}` +
+        ref('day').innerHTML = `<p class="lb-sum">${d.players} finished, ${d.solved} solved</p>${me}` +
           (d.top.length ? rows(d.top, r => `<span class="lb-score">${mistakes(r.mistakes)}</span>`) : `<p>No one has solved this one yet.${playLink}</p>`);
       }
       if (a.error) ref('all').innerHTML = `<p>${esc(a.error)}</p>`;
       else {
         ref('all').innerHTML = (a.me ? `<p class="lb-me">You’re ${ordinal(a.me.place)} of ${a.players}.</p>` : '') +
-          (a.top.length ? rows(a.top, r => `<span class="lb-score">${r.perfect} perfect · ${r.solved} solved</span>`) : '<p>No solves yet.</p>');
+          (a.top.length ? rows(a.top, r => `<span class="lb-score">${r.solved} solved, ${r.perfect} perfect</span>`) : '<p>No solves yet.</p>');
       }
     }
     draw();
@@ -360,22 +360,22 @@ pages.account = {
       if (sent) {
         body.innerHTML = `<div class="pg-card"><h2>Check your email</h2>
           <p>We sent a link to <b>${esc(sent.email)}</b>. Open it to ${sent.kept ? 'confirm your email. Your guest results come with you.' : 'sign in.'}</p>
-          <p class="pg-small">It can take a minute. Check your spam folder too. The link works once.</p>
+          <p class="pg-small">It can take a minute to arrive, so check your spam folder too. The link only works once.</p>
           <p><button class="pg-link" type="button" data-act="again">Use a different email</button></p></div>`;
         return;
       }
       if (!s.user) {
         body.innerHTML = `${f}<div class="pg-card"><h2>Sign in</h2>
-          <p>Keep your progress on every device and put your name on the leaderboards. We’ll email you a link to sign in, so there’s no password.</p>
+          <p>Sign in to keep your progress on all your devices and get your name on the leaderboards. We’ll email you a link, so there’s no password to remember.</p>
           ${signInForm(false)}</div>
-          <p class="pg-small pg-center">No account needed to play. Daily puzzles work as a guest, and practice progress stays in this browser. <a href="privacy.html">How your data is used</a></p>`;
+          <p class="pg-small pg-center">You don’t need an account to play. Without one, you play the dailies as a guest and your progress stays in this browser. <a href="privacy.html">How we use your data</a></p>`;
         return;
       }
       if (s.user.guest) {
         body.innerHTML = `${f}<div class="pg-card"><h2>You’re playing as a guest</h2>
-          <p>Your daily results are kept for this browser only and don’t appear on the leaderboard. Add your email to keep them, play on any device and get a name on the leaderboard.</p>
+          <p>Your daily results are only saved in this browser, and they don’t go on the leaderboard. Add your email and they’ll move to your account, so you can play on any device and see your name on the leaderboard.</p>
           ${signInForm(true)}</div>
-        <p class="pg-small pg-center"><button class="pg-link" type="button" data-act="data">Download guest data</button> · <button class="pg-link" type="button" data-act="delete">Delete guest data</button> · <a href="privacy.html">Privacy</a></p>
+        <p class="pg-small pg-links"><button class="pg-link" type="button" data-act="data">Download guest data</button><button class="pg-link" type="button" data-act="delete">Delete guest data</button><a href="privacy.html">Privacy</a></p>
         ${confirmDialog(true)}`;
         return;
       }
@@ -388,7 +388,7 @@ pages.account = {
             <p class="pg-err" data-ref="err" role="alert" hidden></p>
           </form>
           <div class="pg-actions"><button class="btn" type="button" data-act="data">Download my data</button><button class="btn" type="button" data-act="out">Sign out</button></div>
-          <p class="pg-small" style="margin-top:14px"><a href="privacy.html">How your data is used</a></p>
+          <p class="pg-small" style="margin-top:14px"><a href="privacy.html">How we use your data</a></p>
         </div>
         <div class="pg-card pg-danger"><h2>Delete account</h2>
           <p>This removes your name, your daily results and your saved progress from Corkboard. Progress in this browser stays.</p>

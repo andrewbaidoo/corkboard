@@ -1,15 +1,28 @@
 {
   "name": "Corkboard",
   "short_name": "Corkboard",
-  "description": "Original word puzzles: a new Red Herring and Knot every day, plus an archive to play any time.",
+  "description": "Two word puzzles, Red Herring and Knot, with a new one of each every day.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#d0b088",
   "theme_color": "#f6efe4",
   "icons": [
-    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
-    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

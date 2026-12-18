@@ -76,7 +76,7 @@ const TEMPLATE = `
       </nav>
       <button class="kn-chip kn-help" data-act="help" type="button" aria-label="How to play">${ICON('help', '?')}</button>
     </header>
-    <p class="kn-lede" data-ref="lede">Find four groups of four. The groups join in a loop, so four cards belong to two groups.</p>
+    <p class="kn-lede" data-ref="lede">Find the four groups. They link up in a loop, so four of the cards belong to two groups.</p>
     <div class="kn-stage">
       <div class="kn-toast" data-ref="toast" role="status" aria-live="polite"></div>
       <div class="kn-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
@@ -98,7 +98,7 @@ const TEMPLATE = `
     <div class="kn-sheet">
       <button class="kn-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="kn-howT">How to play</h2>
-      <p>Twelve cards hide four groups of four. The groups join in a loop: each one shares a card with the next. Those four shared cards are knots, and each knot belongs to two groups.</p>
+      <p>Twelve cards hide four groups of four, linked in a loop. Each group shares one card with the next. Those shared cards are the knots, and each one belongs to two groups.</p>
       <ul>
         <li>Tap four cards, then press <b>Submit</b>.</li>
         <li>When you find a group, its knots stay on the board, marked with a twist of string, until you find their second group.</li>
@@ -106,7 +106,7 @@ const TEMPLATE = `
       </ul>
       <p>In this example, FIRE is a ___ball and an element, WATER is an element and a ___mark, and so on round the loop.</p>
       ${EXAMPLE}
-      <p class="kn-small">Colours only tell the groups apart. ${P.length} knots to untie; progress is saved in this browser.</p>
+      <p class="kn-small">The colours just tell the groups apart. There are ${P.length} knots, and your progress is saved in this browser.</p>
     </div>
   </dialog>
 
@@ -163,7 +163,7 @@ function mount(root, opts = {}) {
     act('next-close').outerHTML = `<a class="kn-btn" href="${daily.boardHref}">Leaderboard</a>`;
     root.querySelector('.kn-again').hidden = true;
     ref('lede').hidden = true;   // until the knot arrives: an older daily gets a line, today's gets none
-    howD.querySelector('.kn-small').textContent = 'Colours only tell the groups apart. A new daily knot comes out every day at midnight, the same for everyone.';
+    howD.querySelector('.kn-small').textContent = 'The colours just tell the groups apart. There’s a new daily knot every day at midnight.';
     ref('rText').insertAdjacentHTML('afterend', '<p class="kn-note" data-ref="rNote" hidden></p>');
   }
 
@@ -467,10 +467,10 @@ function mount(root, opts = {}) {
   }
   function openResult(s) {
     const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Knot of the day' : `Daily knot No. ${daily.number}`) : `Knot ${cur + 1}`;
-    ref('rTitle').textContent = won ? ['Perfect!', 'Great work!', 'Solid!', 'Phew!'][m] : 'Still tied';
+    ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'Still tied';
     ref('rText').textContent = won
       ? (m ? `${name} untied with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} untied without a single mistake.`)
-      : `${name} held this time. Here is how the loop fits together.`;
+      : `${name} held this time. Here’s how the loop fits together.`;
     if (daily) {
       const note = ref('rNote'), html = daily.note(s || null);
       note.innerHTML = html || '';

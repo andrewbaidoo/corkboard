@@ -87,7 +87,7 @@ const TEMPLATE = `
       </nav>
       <button class="rh-chip rh-help" data-act="help" type="button" aria-label="How to play">${ICON('help', '?')}</button>
     </header>
-    <p class="rh-lede" data-ref="lede">Find four groups of four with a common thread.</p>
+    <p class="rh-lede" data-ref="lede">Sort the cards into four groups of four.</p>
     <div class="rh-stage">
       <div class="rh-toast" data-ref="toast" role="status" aria-live="polite"></div>
       <div class="rh-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
@@ -112,17 +112,17 @@ const TEMPLATE = `
     <div class="rh-sheet">
       <button class="rh-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="rh-howT">How to play</h2>
-      <p>Sort the sixteen cards into four groups of four that share something.</p>
+      <p>Sort the sixteen cards into four groups of four. Each group has something in common.</p>
       <ul>
         <li>Tap four cards, then press <b>Submit</b>. A right guess ties that group together with red string.</li>
         <li>You have four pins, and each wrong guess costs one. <b>One away</b> means three of your four belong together.</li>
-        <li>Links can be plain, like garden birds, or sly: hidden words, sound-alikes, anagrams, words that go before another word. Some cards seem to fit two groups, but every puzzle has exactly one solution.</li>
+        <li>Some links are plain, like garden birds. Others are sneakier, like hidden words, sound-alikes, anagrams, or words that go in front of another word. A card might seem to fit two groups, but every puzzle has only one solution.</li>
       </ul>
       <div class="rh-ex rh-l1"><b>Garden birds</b><span>Robin, wren, finch, crow</span></div>
       <div class="rh-ex rh-l4"><b>___cake</b><span>Pan, cheese, fish, sponge</span></div>
       <div class="rh-scale" aria-hidden="true"><i class="rh-l1"></i><i class="rh-l2"></i><i class="rh-l3"></i><i class="rh-l4"></i></div>
       <div class="rh-scale-t"><span>Straightforward</span><span>Devious</span></div>
-      <p class="rh-small">${P.length} cases to crack. Progress is saved in this browser.</p>
+      <p class="rh-small">There are ${P.length} cases. Your progress is saved in this browser.</p>
     </div>
   </dialog>
 
@@ -175,7 +175,7 @@ function mount(root, opts = {}) {
     act('next-close').outerHTML = `<a class="rh-btn" href="${daily.boardHref}">Leaderboard</a>`;
     root.querySelector('.rh-again').hidden = true;
     ref('lede').hidden = true;   // until the case arrives: an older daily gets a line, today's gets none
-    howD.querySelector('.rh-small').textContent = 'A new daily case comes out every day at midnight, the same for everyone.';
+    howD.querySelector('.rh-small').textContent = 'There’s a new daily case every day at midnight.';
     ref('rText').insertAdjacentHTML('afterend', '<p class="rh-note" data-ref="rNote" hidden></p>');
   }
 
@@ -568,7 +568,7 @@ function mount(root, opts = {}) {
   function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
   function openResult(s) {
     const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Red herring of the day' : `Daily case No. ${daily.number}`) : `Case ${cur + 1}`;
-    ref('rTitle').textContent = won ? ['Perfect!', 'Great work!', 'Solid!', 'Phew!'][m] : 'Case unsolved';
+    ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'Case unsolved';
     ref('rText').textContent = won
       ? (m ? `${name} solved with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} solved without a single mistake.`)
       : `${name} got away this time. The full solution is on the board.`;

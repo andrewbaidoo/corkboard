@@ -48,7 +48,9 @@
 .pg-small{font-size:14px}
 .pg-card .pg-small{color:var(--pi-2)}
 .pg-center{margin:0;text-align:center}
-.pg-center a,.pg-wrap>.pg-small a{color:inherit;font-weight:700;text-underline-offset:3px}
+.pg-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 20px;margin:0}
+.pg-links a{min-height:44px;display:inline-flex;align-items:center}
+.pg-center a,.pg-wrap>.pg-small a,.pg-links a{color:inherit;font-weight:700;text-underline-offset:3px}
 .btn.danger{background:var(--red-ink);border-color:var(--red-ink);color:#fff}
 .pg-form label{display:block;margin:4px 0 8px;font-weight:600}
 .pg-row{display:flex;flex-wrap:wrap;gap:10px}
