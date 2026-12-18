@@ -203,12 +203,22 @@ pages.lede = (game, day, s) => {
   if (day === today()) return '';
   return `This ${UNIT[game]} is from ${pretty(day, true)}.`;
 };
+let placeAsked = 0;
 pages.note = (game, day, s) => {
   const c = cloud(), href = `#leaderboard-${game}-${day}`;
   if (s && !s.ranked) return 'You played this after its day, so it isn’t on the leaderboard.';
   if (c.state.user && c.state.user.guest) return `You played as a guest, so your result isn’t on the leaderboard. <a href="#account">Sign in</a> and it will be.`;
-  if (c.state.name) return `You’re on <a href="${href}">the leaderboard</a> as ${esc(c.state.name)}.`;
-  return `<a href="${href}">See the leaderboard</a>`;
+  if (!c.state.name) return `<a href="${href}">See the leaderboard</a>`;
+  if (s && s.status === 'lost') return `Only people who solve it go on <a href="${href}">the leaderboard</a>.`;
+  // Your place comes from the server a moment after the card opens, and replaces this line.
+  const id = `place-${++placeAsked}`;
+  c.daily.board(game, day).then(d => {
+    const line = document.getElementById(id);
+    if (!line || !d || !d.me) return;
+    line.innerHTML = (d.solved > 1 ? `You’re ${ordinal(d.me.place)} of the ${d.solved} people who’ve solved it so far.` : 'You’re the first to solve it.') +
+      ` <a href="${href}">See the leaderboard</a>`;
+  }).catch(() => {});
+  return `<span id="${id}">You’re on <a href="${href}">the leaderboard</a> as ${esc(c.state.name)}.</span>`;
 };
 
 // Daily page -----------------------------------------------------------------------------------

@@ -1,0 +1,39 @@
+# Keeps the Supabase database awake.
+# Free Supabase projects pause after a week with little activity, and a paused project would stop the daily
+# puzzles, sign-in and the leaderboards until someone restores it by hand. Once a day this reads both of today's
+# leaderboards through the same public address and key that the site uses, which counts as activity.
+# If a read fails (the database is down or paused), the run fails and GitHub emails the repo's owner.
+# GitHub stops scheduled runs in a repo that has had no changes for 60 days, and emails before it does.
+name: Keep the database awake
+
+on:
+  schedule:
+    - cron: '23 5 * * *'   # every day at 05:23 UTC
+  workflow_dispatch: {}      # and by hand, from the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: site/cloud.js
+          sparse-checkout-cone-mode: false
+
+      - name: Read today's leaderboards
+        run: |
+          url=$(grep -oE "https://[a-z0-9]+\.supabase\.co" site/cloud.js | head -1)
+          key=$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" site/cloud.js | head -1)
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "Couldn't find the Supabase address or key in site/cloud.js"; exit 1; fi
+          today=$(date -u +%F)
+          for game in red-herring knot; do
+            curl --fail-with-body --silent --show-error --retry 3 --retry-delay 20 --max-time 30 \
+              -H "apikey: $key" -H "Content-Type: application/json" \
+              -d "{\"p_game\":\"$game\",\"p_day\":\"$today\"}" \
+              "$url/rest/v1/rpc/leaderboard" > /dev/null
+            echo "$game: read today's leaderboard"
+          done
