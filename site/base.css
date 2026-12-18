@@ -97,6 +97,11 @@ button,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 .theme button:hover{color:var(--ink)}
 .theme button:is([aria-checked=true],[aria-pressed=true]){background:var(--paper);color:var(--pi);box-shadow:var(--tile)}
 .theme button:is(:active,.down){scale:.86;--now:var(--press-in)}
+/* iPhone ticks (site/press.js): an invisible label over the whole button, wired to a hidden switch that the tap flips */
+.btn,.rh-chip,.kn-chip,.theme button{position:relative}
+.tick{position:absolute;inset:0;z-index:5;border-radius:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.tick input{position:absolute;width:1px;height:1px;margin:0;visibility:hidden}
+:disabled>.tick{pointer-events:none}
 .theme .ico{width:18px;height:18px}
 
 /* Dialogs rise into place and fade back out; the page behind them blurs */
