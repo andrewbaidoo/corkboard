@@ -17,7 +17,6 @@
 .ticket:hover .t-go{background:#db3a33}
 .t-info{display:flex;flex-direction:column;gap:1px;flex:1 1 170px}
 .t-game{font:400 27px/1.1 var(--marker)}
-.t-no{font:700 16px/1.25 var(--cond);letter-spacing:.04em;text-transform:uppercase}
 .t-st{font-size:15px;font-weight:500}
 .t-st.won::before{content:"✓ ";font-weight:700}
 .t-go{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:999px;background:var(--red);color:#fff;font-weight:600;white-space:nowrap}
