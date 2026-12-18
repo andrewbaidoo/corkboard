@@ -11,7 +11,8 @@
 .kn-title h1{margin:0;color:var(--ink);font:800 semi-expanded clamp(27px,5.6vw,36px)/1 var(--sans);letter-spacing:-.03em}
 .kn-nav{grid-area:nav;justify-self:end;display:flex;align-items:center;gap:6px}
 .kn-help{grid-area:help}
-.kn-chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--paper);color:var(--pi);font-weight:600;cursor:pointer;box-shadow:var(--tile)}
+.kn-chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--paper);color:var(--pi);font-weight:600;cursor:pointer;box-shadow:0 3px 0 var(--paper-edge),var(--tile);transition:background-color .15s,var(--now,var(--press))}
+.kn-chip:is(:active,.down){translate:0 2px;box-shadow:0 1px 0 var(--paper-edge),var(--tile);--now:var(--press-in)}
 .kn-chip:hover{background:#fff}
 .kn-chip .ico{width:20px;height:20px}
 .kn-chip[data-act=files] .ico{width:16px;height:16px;margin-right:-3px}
@@ -21,12 +22,12 @@
 
 .kn-stage{position:relative}
 .kn-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.kn-card{position:relative;height:var(--h);padding:12px 4px 3px;border:0;border-radius:8px;background:var(--paper);color:var(--pi);font:700 condensed clamp(15px,4.3vw,20px)/1 var(--sans);font-stretch:var(--narrow);letter-spacing:.03em;text-transform:uppercase;cursor:pointer;box-shadow:var(--tile);transition:background-color .15s,color .15s,transform .22s,opacity .22s;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.kn-card:active{transform:scale(.96)}
+.kn-card{position:relative;height:var(--h);padding:12px 4px 3px;border:0;border-radius:8px;background:var(--paper);color:var(--pi);font:700 condensed clamp(15px,4.3vw,20px)/1 var(--sans);font-stretch:var(--narrow);letter-spacing:.03em;text-transform:uppercase;cursor:pointer;box-shadow:var(--tile);transition:background-color .15s,color .15s,transform .22s,opacity .22s,var(--now,var(--press));touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.kn-card:is(:active,.down){scale:.95;--now:var(--dip-in)}
 @media (hover:hover){.kn-card:hover:not([aria-pressed=true]){box-shadow:var(--tile),inset 0 0 0 1.5px color-mix(in srgb,var(--pi) 22%,transparent)}}
 .kn-card::before{content:"";position:absolute;left:7px;right:7px;top:10px;height:1.5px;border-radius:1px;background:var(--rule)}
 .kn-card span{display:block;white-space:nowrap}
-.kn-card[aria-pressed=true]{background:var(--sel);color:var(--sel-ink)}
+.kn-card[aria-pressed=true]{background:var(--sel);color:var(--sel-ink);translate:0 -3px;box-shadow:var(--raised)}
 .kn-card[aria-pressed=true]::before{opacity:.35}
 .kn-card[aria-pressed=true]::after{content:"";position:absolute;top:-6px;left:50%;width:15px;height:15px;margin-left:-7.5px;border-radius:50%;background:var(--pin);box-shadow:var(--pin-drop);animation:kn-pin .5s var(--spring-pop)}
 @keyframes kn-pin{from{transform:translateY(-11px) scale(1.5);opacity:0}}
@@ -59,11 +60,21 @@
 .kn-pins i.kn-gone{transform:translateY(-6px) scale(.2);opacity:0}
 .kn-ctrl{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
 .kn-ctrl[hidden],.kn-copybox[hidden]{display:none}
-.kn-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 22px;border:1.5px solid var(--pi);border-radius:999px;background:var(--paper);color:var(--pi);font-weight:600;cursor:pointer;touch-action:manipulation;transition:background-color .15s,border-color .15s}
+.kn-btn{--edge:var(--ink-edge);position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 22px;border:1.5px solid var(--pi);border-radius:999px;background:var(--paper);color:var(--pi);font-weight:600;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 0 var(--edge);transition:background-color .15s,border-color .15s,color .15s,opacity .15s,var(--now,var(--press))}
 .kn-btn:hover:not(:disabled){background:#fff}
-.kn-btn.kn-go:not(:disabled){background:var(--red);border-color:var(--red);color:#fff}
+.kn-btn.kn-go:is(:not(:disabled),.kn-checking){--edge:var(--red-edge);background:var(--red);border-color:var(--red);color:#fff}
 .kn-btn.kn-go:hover:not(:disabled){background:var(--red-hi);border-color:var(--red-hi)}
+.kn-btn:is(:active,.down):not(:disabled),.kn-btn:disabled{translate:0 3px;box-shadow:0 1px 0 var(--edge)}
+.kn-btn:is(:active,.down):not(:disabled){--now:var(--press-in)}
 .kn-btn:disabled{opacity:.45;cursor:default}
+/* Submit wakes up when the fourth card is picked: it springs up, turns red and sends out a ring. While the server checks a daily guess it stays held down and says so. */
+.kn-btn::after{content:"";position:absolute;inset:-1.5px;border-radius:inherit;pointer-events:none;opacity:0}
+.kn-btn.kn-armed{animation:kn-wake .5s var(--spring-press)}
+@keyframes kn-wake{from{scale:.9}}
+.kn-btn.kn-armed::after{animation:kn-ping .75s ease-out}
+@keyframes kn-ping{0%{opacity:1;box-shadow:0 0 0 0 color-mix(in srgb,var(--red) 70%,transparent)}60%{opacity:1}100%{opacity:0;box-shadow:0 0 0 14px color-mix(in srgb,var(--red) 0%,transparent)}}
+.kn-btn.kn-checking:disabled{opacity:1;cursor:progress;animation:kn-think 1.1s ease-in-out infinite}
+@keyframes kn-think{50%{background-color:var(--red-hi);border-color:var(--red-hi)}}
 .kn-btn .ico{width:18px;height:18px}
 @media (max-width:400px){.kn-btn{padding:0 15px}.kn-chip{padding:0 11px}}
 
@@ -73,6 +84,8 @@
 .kn-x{position:absolute;top:14px;right:12px;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--pi);font-size:28px;line-height:1;cursor:pointer}
 .kn-x .ico{width:22px;height:22px}
 .kn-x:hover{background:color-mix(in srgb,var(--pi) 8%,transparent)}
+.kn-x{transition:background-color .15s,var(--now,var(--press))}
+.kn-x:is(:active,.down){scale:.86;--now:var(--press-in)}
 .kn-dialog h2{margin:4px 48px 10px 0;font:800 semi-expanded 28px/1.1 var(--sans);letter-spacing:-.025em}
 .kn-dialog p{margin:0 0 10px}
 .kn-dialog ul{margin:0 0 14px;padding-left:20px}
@@ -87,6 +100,8 @@
 .kn-files{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 10px}
 .kn-file{position:relative;height:58px;border:0;border-radius:8px;background:var(--paper);color:var(--pi);font:800 condensed 23px/1 var(--sans);font-stretch:var(--narrow);cursor:pointer;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--pi) 26%,transparent)}
 .kn-file:hover{box-shadow:inset 0 0 0 2px var(--pi)}
+.kn-file{transition:var(--now,var(--press))}
+.kn-file:is(:active,.down){scale:.92;--now:var(--press-in)}
 .kn-file small{position:absolute;top:4px;right:7px;font:700 14px/1 var(--sans)}
 .kn-file.won{background:var(--l1);box-shadow:none}
 .kn-file.lost{background:var(--l3);box-shadow:none}
@@ -97,6 +112,7 @@
 
 /* Knot's own pieces: tied cards and their badge, and the loop in the help and result sheets */
 .kn-card.kn-tied{background:color-mix(in srgb,var(--paper) 86%,var(--red));box-shadow:var(--tile),inset 0 0 0 2px color-mix(in srgb,var(--red) 55%,transparent)}
+.kn-card.kn-tied[aria-pressed=true]{background:var(--sel);box-shadow:var(--raised),inset 0 0 0 2px color-mix(in srgb,var(--red) 70%,transparent)}
 .kn-badge{position:absolute;top:3px;right:5px;width:26px;height:13px;overflow:visible}
 .kn-badge path{fill:none;stroke:var(--red);stroke-width:2;stroke-linecap:round}
 .kn-badge circle{fill:var(--red)}

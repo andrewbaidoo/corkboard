@@ -164,6 +164,8 @@ function mount(root, opts = {}) {
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
   let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0, party = null;
   const F = (window.Corkboard || {}).feel || null;   // springy movements, when Motion loaded
+  let armT = 0;
+  const cue = (kind, o) => { const c = (window.Corkboard || {}).cue; if (c) c(kind, o); };   // the buzz and the sound for a moment (site/press.js)
   let pinsShown = null;   // pins on show; null after a new case starts, so its pins appear without falling
   let D = null;   // the groups on the board: P[cur] in practice; in a daily case, each group arrives from the server once it is found
   // Today's daily is "Red herring of the day"; an older one keeps its number.
@@ -358,6 +360,7 @@ function mount(root, opts = {}) {
       drawString();
       if (reduced()) {
         anims.push(stampEl.animate([{opacity: 0}, {opacity: 1}], {duration: 250, fill: 'backwards'}));
+        cue('stamp');
         timers.push(setTimeout(finish, 650));
         return;
       }
@@ -381,7 +384,7 @@ function mount(root, opts = {}) {
       timers.push(setTimeout(() => {
         anims.push(stage.animate([{transform: 'none'}, {transform: 'translateY(5px) scale(.993)'}, {transform: 'translateY(-1px)'}, {transform: 'none'}], {duration: 260, easing: 'ease-out'}));
         bits = confetti(g.mistakes ? 50 : 72);
-        try { if (navigator.vibrate) navigator.vibrate(18); } catch (e) {}
+        cue('stamp');
       }, land));
       timers.push(setTimeout(finish, land + 950));
     });
@@ -403,6 +406,7 @@ function mount(root, opts = {}) {
     g.solved.push(k);
     sel = sel.filter(w => !words.includes(w));
     render(k);
+    cue(g.status === 'lost' ? 'reveal' : 'solve', {n: g.solved.length});
     save();
   }
   // Daily cases: the server holds the answers, checks each guess and hands back the board afterwards.
@@ -440,11 +444,17 @@ function mount(root, opts = {}) {
     if (g.wrong.includes(key)) { toast('Already guessed!'); return; }
     busy = true;
     meta();
+    let settled = false;
     const req = daily.guess(sel.slice()).then(s => ({s}), e => ({e}));
+    req.then(() => { settled = true; });
     const els = [...board.querySelectorAll('.rh-card')].filter(el => sel.includes(el.dataset.w));
     els.forEach((el, k) => setTimeout(() => el.classList.add('rh-hop'), reduced() ? 0 : k * 90));
     await wait(els.length * 90 + 300);
+    const sub = act('submit');
+    if (!settled && alive) { sub.classList.add('rh-checking'); sub.textContent = 'Checking…'; }
     const {s, e} = await req;
+    sub.classList.remove('rh-checking');
+    sub.textContent = 'Submit';
     if (!alive) return;
     els.forEach(el => el.classList.remove('rh-hop'));
     if (e || !s) { toast(e ? e.message : 'Something went wrong. Try again.', 3200); busy = false; meta(); return; }
@@ -470,6 +480,7 @@ function mount(root, opts = {}) {
       g.wrong = s.wrong.slice();
       g.mistakes = s.mistakes;
       els.forEach(el => el.classList.add('rh-shake'));
+      cue('wrong');
       if (s.result === 'one_away') toast('One away…');
       await wait(400);
       if (!alive) return;
@@ -535,6 +546,7 @@ function mount(root, opts = {}) {
       g.wrong.push(key);
       g.mistakes++;
       els.forEach(el => el.classList.add('rh-shake'));
+      cue('wrong');
       if (top === 3) toast('One away…');
       await wait(400);
       if (!alive) return;
@@ -624,6 +636,17 @@ function mount(root, opts = {}) {
     else return;
     c.setAttribute('aria-pressed', String(k < 0));
     meta();
+    cue(k < 0 ? 'pick' : 'unpick', {n: sel.length});
+    if (k < 0 && sel.length === 4) arm();
+  }
+  function arm() {
+    const b = act('submit');
+    if (!b || b.disabled) return;
+    b.classList.remove('rh-armed');
+    void b.offsetWidth;
+    b.classList.add('rh-armed');
+    clearTimeout(armT);
+    armT = setTimeout(() => b.classList.remove('rh-armed'), 800);
   }
   async function copy(btn) {
     const text = `Red Herring · ${daily ? `Daily No. ${daily.number}` : `Case ${cur + 1}`}\n` + g.guesses.map(r => r.map(x => EMO[x]).join('')).join('\n');
@@ -657,10 +680,10 @@ function mount(root, opts = {}) {
       case 'submit': submit(); break;
       case 'retry': loadDaily(); break;
       case 'shuffle':
-        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }, {tilt: true, stagger: .014}); save(); }
+        if (!busy && g && g.status === 'play') { flip(() => { shuffle(g.order); render(); }, {tilt: true, stagger: .014}); save(); cue('shuffle'); }
         break;
       case 'deselect':
-        if (!busy && g) { sel = []; board.querySelectorAll('.rh-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
+        if (!busy && g) { if (sel.length) cue('clear', {n: sel.length}); sel = []; board.querySelectorAll('.rh-card').forEach(c => c.setAttribute('aria-pressed', 'false')); meta(); }
         break;
       case 'result': if (!busy && g) openResult(); break;
       case 'again': replay(); break;
