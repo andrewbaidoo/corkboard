@@ -1,17 +1,18 @@
-/* Corkboard's touch: what pressing feels like, a light buzz on Android phones, and sounds for anyone who turns them on.
+/* Corkboard's touch: what pressing feels like, a light buzz on Android phones, and sounds.
    Every button, link and card gets the class "down" while it is held, and for at least a moment after a quick tap,
    so the press always shows (the styles say what down looks like). Corkboard.cue('pick') plays the buzz and the sound
    for a moment in a game. Each part does nothing where it is switched off or the device can't do it.
-   The switches live in the footer: sound is off until a visitor turns it on, vibration is on where a phone can buzz.
+   The switches live in the footer: sound and vibration are on until a visitor turns them off (vibration only where a phone can buzz).
    iPhones can't vibrate for a website at all; the one thing they allow is the tick of a native switch, so there
    every card and button carries an invisible switch that the visitor's own tap flips (see Ticks below). */
 (() => {
 'use strict';
 const site = window.Corkboard = window.Corkboard || {};
 
-const KEYS = {sound: ['corkboard-sound', false], buzz: ['corkboard-buzz', true]};
+const KEYS = {sound: ['corkboard-sound', true], buzz: ['corkboard-buzz', true]};
 const pref = name => { const [key, def] = KEYS[name]; try { const v = localStorage.getItem(key); return v === null ? def : v === '1'; } catch (e) { return def; } };
-const setPref = (name, on) => { const [key, def] = KEYS[name]; try { if (on === def) localStorage.removeItem(key); else localStorage.setItem(key, on ? '1' : '0'); } catch (e) {} };
+// Every choice is kept, so a later change of default never overrides what a visitor picked.
+const setPref = (name, on) => { const [key] = KEYS[name]; try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) {} };
 
 // Pressing. iPhones only show :active when the page listens for touches, so listen.
 const PRESS = 'button,a[href],[role=button]';
