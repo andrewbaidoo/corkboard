@@ -107,6 +107,7 @@ function rope(el) {
   }
   const onMove = e => {
     if (!box || calm) return;
+    box = el.getBoundingClientRect();   // measured afresh: the page can shift without a scroll or a resize
     const x = e.clientX - box.left, y = e.clientY - box.top;
     const near = x > Math.min(A[0], B[0]) - 40 && x < Math.max(A[0], B[0]) + 40 && y > Math.min(A[1], B[1]) - 40 && y < Math.max(A[1], B[1]) + 60;
     const last = ptr;
@@ -128,7 +129,7 @@ pages.tickets = function (el) {
   const c = cloud();
   if (!c) { el.hidden = true; return () => {}; }
   const {today, number, pretty, untilTomorrow, launch} = c.dates;
-  let alive = true, timer = 0, unrope = () => {};
+  let alive = true, timer = 0, unrope = () => {}, roped = false;
   const label = (game, st) => st && (st.status === 'won' || st.status === 'lost') ? 'See your result' : st && st.status === 'play' ? `Finish today’s ${UNIT[game]}` : `Play today’s ${UNIT[game]}`;
   const when = day => `${pretty(day, true)}. New puzzles in ${untilTomorrow()}.`;
   function pinUp() {
@@ -148,6 +149,7 @@ pages.tickets = function (el) {
     if (n < 1) {
       unrope();
       unrope = () => {};
+      roped = false;
       el.innerHTML = `<p class="t-wait">The first daily puzzles come out on ${esc(pretty(launch, true))}.</p>`;
       return;
     }
@@ -162,6 +164,9 @@ pages.tickets = function (el) {
       });
       const w = el.querySelector('[data-when]');
       if (w) w.textContent = when(day);
+      // Tickets left on the page by an earlier start (coming back to the home page, or the page redrawing)
+      // keep their words but lost their string's motion when that start was stopped, so give them it back.
+      if (!roped) { unrope = rope(el); roped = true; }
       return;
     }
     el.innerHTML = GAMES.map(game => {
@@ -177,6 +182,7 @@ pages.tickets = function (el) {
     pinUp();
     unrope();
     unrope = rope(el);
+    roped = true;
   }
   async function refresh() {
     draw(null);
