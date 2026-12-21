@@ -155,8 +155,12 @@ val, err = call(A, 'select public.set_display_name(%s)', '  Night   Owl 7 ')
 check(err is None and val['name'] == 'Night Owl 7', f'A picks a name, spaces tidied ({err})')
 raises(B, 'select public.set_display_name(%s)', 'taken', 'names are unique, ignoring capitals', 'night owl 7')
 raises(B, 'select public.set_display_name(%s)', '3 to 24', 'odd characters are refused', 'B!!')
-owner("insert into private.blocked_words values ('rude')")
+owner("insert into private.blocked_words (word, whole_word) values ('rude', false), ('badword', false), ('boo', true), ('admin', true)")
 raises(B, 'select public.set_display_name(%s)', 'different name', 'blocked words are refused', 'Very Rude 1')
+for bad in ('B.A.D word', 'b4dw0rd', 'Boo', 'Big Boo 9', 'BigBoo', 'The_Admin', 'Adm1n'):
+    raises(B, 'select public.set_display_name(%s)', 'different name', f'blocked even when split up, spelt with digits or joined in capitals ({bad})', bad)
+ok = [n for n in ('Booker', 'Taboo Fan', 'Badminton Bob', 'Bamboo 7') if call(B, 'select public.set_display_name(%s)', n)[1] is None]
+check(ok == ['Booker', 'Taboo Fan', 'Badminton Bob', 'Bamboo 7'], f'a whole-word entry leaves longer words alone ({ok})')
 call(B, 'select public.set_display_name(%s)', 'Slow Sleuth')
 call(C, 'select public.set_display_name(%s)', 'Clue Hound')
 

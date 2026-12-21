@@ -110,9 +110,24 @@ create policy "Names are public" on public.profiles for select to anon, authenti
 revoke all on public.profiles from anon, authenticated;
 grant select on public.profiles to anon, authenticated;
 
--- Words a display name may not contain. Add rows here to block them.
+-- Words a display name may not contain. The list itself is loaded separately and isn't kept in this repository.
+-- Most words count anywhere in a name, even split up by spaces, dots, dashes or underscores, or spelt with digits
+-- for letters (0 o, 1 i, 3 e, 4 a, 5 s, 7 t). A word marked whole_word, usually a short one, counts only as a word
+-- of its own, so it doesn't catch an innocent name such as Dickens or Badminton.
 create table if not exists private.blocked_words (word text primary key check (word = lower(word)));
+alter table private.blocked_words add column if not exists whole_word boolean not null default false;
 alter table private.blocked_words enable row level security;
+
+create or replace function private.name_blocked(p_name text) returns boolean
+language sql stable set search_path = '' as $$
+  with n as (   -- BigDog becomes big dog, then digits are read as letters
+    select translate(lower(regexp_replace(p_name, '([a-z])([A-Z])', '\1 \2', 'g')), '013457', 'oieast') as s
+  )
+  select exists (
+    select 1 from private.blocked_words b, n
+    where case when b.whole_word then b.word = any (regexp_split_to_array(n.s, '[^a-z]+'))
+               else position(b.word in regexp_replace(n.s, '[^a-z]', '', 'g')) > 0 end)
+$$;
 
 create or replace function private.random_name() returns text
 language sql volatile set search_path = '' as $$
@@ -499,7 +514,7 @@ begin
   if n !~ '^[A-Za-z0-9][A-Za-z0-9 ._-]{1,22}[A-Za-z0-9]$' then
     raise exception 'Use 3 to 24 letters, numbers, spaces, dots, dashes or underscores';
   end if;
-  if exists (select 1 from private.blocked_words b where position(b.word in lower(n)) > 0) then
+  if private.name_blocked(n) then
     raise exception 'Please choose a different name';
   end if;
   perform public.my_profile();

@@ -78,6 +78,8 @@ leaderboards. Both numbers live in `private.settings`. To look after the boards,
 (Hoodwink's ID is `red-herring`): `select private.hide_player('Name')` and `private.show_player`, and
 `select private.remove_result('Name', 'red-herring', '2027-01-05')` and `private.restore_result`. The
 comment above them in `schema.sql` also has a query that lists flagged results.
+Display names are checked against `private.blocked_words`. That word list lives only in the database, not in
+this repository; the comment above it in `schema.sql` explains how words are matched.
 
 The database is a Supabase project. `supabase/schema.sql` creates it and is safe to run again in the
 Supabase SQL editor. Daily puzzles are checked on the server: their answers sit in a private schema the
