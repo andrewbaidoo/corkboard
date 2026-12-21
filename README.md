@@ -67,7 +67,17 @@ Any other static host works too, for example Netlify or Cloudflare Pages: upload
 A new Hoodwink case and a new Knot come out every day at midnight (the player's own time), the same for
 everyone. Anyone can play them as a guest; signing in with an emailed link puts a name on the leaderboard,
 keeps results on every device, and syncs practice progress. Each day's leaderboard ranks players who
-finished on the day by fewest mistakes, and equal mistakes share a place.
+finished on the day by fewest mistakes, and equal mistakes share a place. The weekly board (Monday to
+Sunday) ranks the most dailies solved, then the fewest mistakes in them. Signed-in players also get stats
+on the account page: dailies played and solved, perfect solves, mistakes, and their current and best streak.
+
+Fair play. A day's puzzle opens when its date begins in the first time zone (UTC+14) and counts until the
+date ends in the last one (UTC-12), so nobody gets it early or plays it ranked long after. One account can
+send 30 guesses a minute. A win quicker than 15 seconds from opening the puzzle is kept off the
+leaderboards. Both numbers live in `private.settings`. To look after the boards, run these in the SQL editor
+(Hoodwink's ID is `red-herring`): `select private.hide_player('Name')` and `private.show_player`, and
+`select private.remove_result('Name', 'red-herring', '2027-01-05')` and `private.restore_result`. The
+comment above them in `schema.sql` also has a query that lists flagged results.
 
 The database is a Supabase project. `supabase/schema.sql` creates it and is safe to run again in the
 Supabase SQL editor. Daily puzzles are checked on the server: their answers sit in a private schema the

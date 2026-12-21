@@ -16,9 +16,25 @@ create table if not exists private.settings (
 );
 insert into private.settings (launch_day) values (date '2027-01-01') on conflict (id) do nothing;
 alter table private.settings enable row level security;   -- no policies: only the database owner reads private tables
+-- Fair play: a solve quicker than min_solve_seconds from opening the puzzle is faster than anyone could read
+-- the cards, so it stays off the leaderboards; guesses_per_minute caps how fast one account can send guesses.
+-- test_clock stands in for the time in tests. It is always empty on the live database.
+alter table private.settings add column if not exists min_solve_seconds int not null default 15;
+alter table private.settings add column if not exists guesses_per_minute int not null default 30;
+alter table private.settings add column if not exists test_clock timestamptz;
+
+create or replace function private.clock() returns timestamptz
+language sql stable set search_path = '' as $$ select coalesce((select test_clock from private.settings), now()) $$;
 
 create or replace function private.today() returns date
-language sql stable set search_path = '' as $$ select (now() at time zone 'utc')::date $$;
+language sql stable set search_path = '' as $$ select (private.clock() at time zone 'utc')::date $$;
+
+-- Everyone plays the puzzle for their own date. So a day's puzzle opens when that date begins in the first
+-- time zone (UTC+14), and it counts for the leaderboards until the date ends in the last one (UTC-12).
+create or replace function private.first_open_day() returns date
+language sql stable set search_path = '' as $$ select ((private.clock() at time zone 'utc') - interval '12 hours')::date $$;
+create or replace function private.last_open_day() returns date
+language sql stable set search_path = '' as $$ select ((private.clock() at time zone 'utc') + interval '14 hours')::date $$;
 
 create or replace function private.number(p_day date) returns int
 language sql stable set search_path = '' as $$ select p_day - launch_day + 1 from private.settings $$;
@@ -87,6 +103,7 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 create unique index if not exists profiles_name_key on public.profiles (lower(display_name));
+alter table public.profiles add column if not exists hidden boolean not null default false;   -- hidden players stay off the leaderboards
 alter table public.profiles enable row level security;
 drop policy if exists "Names are public" on public.profiles;
 create policy "Names are public" on public.profiles for select to anon, authenticated using (true);
@@ -124,11 +141,31 @@ create table if not exists public.plays (
   foreign key (game, day) references private.daily_puzzles (game, day) on delete cascade
 );
 create index if not exists plays_by_puzzle on public.plays (game, day, status) where ranked;
+-- Set when a result is kept off the leaderboards: too_fast (solved quicker than anyone could) or removed (by hand).
+alter table public.plays add column if not exists flag text check (flag in ('too_fast', 'removed'));
 alter table public.plays enable row level security;
 drop policy if exists "Players see their own results" on public.plays;
 create policy "Players see their own results" on public.plays for select to authenticated using (user_id = (select auth.uid()));
 revoke all on public.plays from anon, authenticated;
 grant select on public.plays to authenticated;
+
+-- When each player first opened each daily, so a solve is timed from the moment the cards arrived.
+create table if not exists private.opens (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  game text not null,
+  day date not null,
+  opened_at timestamptz not null,
+  primary key (user_id, game, day)
+);
+alter table private.opens enable row level security;
+
+-- How many guesses each player has sent in the current minute.
+create table if not exists private.guess_rate (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  window_start timestamptz not null,
+  n int not null
+);
+alter table private.guess_rate enable row level security;
 
 -- Practice progress (the open puzzle archive), kept so it follows a player between devices.
 create table if not exists public.saves (
@@ -171,7 +208,8 @@ begin
     'game', p_game,
     'day', p_day,
     'number', private.number(p_day),
-    'ranked', coalesce(pl.ranked, p_day >= private.today() - 1),
+    'ranked', coalesce(pl.ranked, p_day >= private.first_open_day()),
+    'flag', pl.flag,
     'status', coalesce(pl.status, 'play'),
     'mistakes', coalesce(pl.mistakes, 0),
     'board', to_jsonb(board),
@@ -189,16 +227,20 @@ begin
 end $$;
 
 -- What the site calls ----------------------------------------------------------------------
--- Today's (or an earlier day's) puzzle, with this player's progress. A player's "today" can be a
--- day either side of the date in London, so one day ahead is allowed.
+-- Today's (or an earlier day's) puzzle, with this player's progress. A day's puzzle is out once that date has
+-- begun somewhere in the world. The first time a player opens it is noted, to time their solve.
 create or replace function public.get_daily(p_game text, p_day date) returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' as $$
 begin
-  if p_day > private.today() + 1 then
+  if p_day > private.last_open_day() then
     raise exception 'That puzzle isn''t out yet';
   end if;
   if not exists (select 1 from private.daily_puzzles where game = p_game and day = p_day) then
     return null;
+  end if;
+  if auth.uid() is not null then
+    insert into private.opens (user_id, game, day, opened_at) values (auth.uid(), p_game, p_day, private.clock())
+    on conflict do nothing;
   end if;
   return private.state(p_game, p_day, auth.uid());
 end $$;
@@ -210,7 +252,7 @@ language sql stable security definer set search_path = '' as $$
                                                'status', coalesce(pl.status, 'new'), 'mistakes', pl.mistakes) order by d.day desc), '[]'::jsonb)
   from private.daily_puzzles d
   left join public.plays pl on pl.game = d.game and pl.day = d.day and pl.user_id = auth.uid()
-  where d.game = p_game and d.day <= private.today() + 1 and d.day >= (select launch_day from private.settings)
+  where d.game = p_game and d.day <= private.last_open_day() and d.day >= (select launch_day from private.settings)
 $$;
 
 -- Check one guess. Returns the board afterwards and a result: correct, one_away, wrong or already.
@@ -227,11 +269,21 @@ declare
   best int;
   key text;
   cells jsonb;
+  sent int;
 begin
   if uid is null then
     raise exception 'Sign in to play the daily puzzle';
   end if;
-  if p_day > private.today() + 1 then
+  -- Fair play: one account can send only so many guesses a minute. A refused guess doesn't count.
+  insert into private.guess_rate as r (user_id, window_start, n) values (uid, private.clock(), 1)
+  on conflict (user_id) do update
+    set window_start = case when r.window_start <= private.clock() - interval '1 minute' then private.clock() else r.window_start end,
+        n = case when r.window_start <= private.clock() - interval '1 minute' then 1 else r.n + 1 end
+  returning n into sent;
+  if sent > (select guesses_per_minute from private.settings) then
+    raise exception 'That’s a lot of guesses at once. Wait a minute and try again.';
+  end if;
+  if p_day > private.last_open_day() then
     raise exception 'That puzzle isn''t out yet';
   end if;
   select * into pz from private.daily_puzzles where game = p_game and day = p_day;
@@ -243,8 +295,8 @@ begin
     raise exception 'Pick four different cards';
   end if;
 
-  insert into public.plays (user_id, game, day, ranked)
-  values (uid, p_game, p_day, p_day >= private.today() - 1)
+  insert into public.plays (user_id, game, day, ranked, started_at)
+  values (uid, p_game, p_day, p_day >= private.first_open_day(), private.clock())
   on conflict do nothing;
   select * into pl from public.plays where user_id = uid and game = p_game and day = p_day for update;
   if pl.status <> 'play' then
@@ -274,11 +326,17 @@ begin
   hit := (select k from unnest(open) k where (select bool_and(pz.groups -> k -> 'words' ? w) from unnest(ws) w) limit 1);
 
   if hit is not null then
+    -- A win quicker than anyone could read the cards, timed from opening the puzzle, stays off the leaderboards.
     update public.plays
        set solved = solved || hit::smallint,
            guesses = guesses || jsonb_build_array(cells),
            status = case when cardinality(solved) = 3 then 'won' else 'play' end,
-           finished_at = case when cardinality(solved) = 3 then now() end
+           finished_at = case when cardinality(solved) = 3 then private.clock() end,
+           flag = case when cardinality(solved) = 3
+                        and private.clock() - coalesce((select o.opened_at from private.opens o
+                                                        where o.user_id = uid and o.game = p_game and o.day = p_day), started_at)
+                            < make_interval(secs => (select min_solve_seconds from private.settings))
+                       then 'too_fast' else flag end
      where user_id = uid and game = p_game and day = p_day;
     return private.state(p_game, p_day, uid, 'correct');
   end if;
@@ -289,20 +347,21 @@ begin
          wrong = wrong || key,
          guesses = guesses || jsonb_build_array(cells),
          status = case when mistakes >= 3 then 'lost' else 'play' end,
-         finished_at = case when mistakes >= 3 then now() end
+         finished_at = case when mistakes >= 3 then private.clock() end
    where user_id = uid and game = p_game and day = p_day;
   return private.state(p_game, p_day, uid, case when best = 3 then 'one_away' else 'wrong' end);
 end $$;
 
 -- Leaderboards: named players only (guests have no display name), fewest mistakes first,
--- equal mistakes share a place.
+-- equal mistakes share a place. Results flagged for fair play and hidden players are left out.
 create or replace function public.leaderboard(p_game text, p_day date) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with done as (
     select pl.user_id, pr.display_name as name, pl.mistakes, pl.status
     from public.plays pl
     join public.profiles pr on pr.id = pl.user_id
-    where pl.game = p_game and pl.day = p_day and pl.ranked and pl.status <> 'play' and p_day <= private.today() + 1
+    where pl.game = p_game and pl.day = p_day and pl.ranked and pl.status <> 'play' and pl.flag is null and not pr.hidden
+      and p_day <= private.last_open_day()
   ), won as (
     select *, rank() over (order by mistakes) as place from done where status = 'won'
   )
@@ -323,7 +382,7 @@ language sql stable security definer set search_path = '' as $$
            count(*) filter (where pl.status = 'won' and pl.mistakes = 0) as perfect
     from public.plays pl
     join public.profiles pr on pr.id = pl.user_id
-    where pl.game = p_game and pl.ranked
+    where pl.game = p_game and pl.ranked and pl.flag is null and not pr.hidden
     group by pl.user_id, pr.display_name
   ), ranked as (
     select *, rank() over (order by perfect desc, solved desc) as place from per where solved > 0
@@ -334,6 +393,74 @@ language sql stable security definer set search_path = '' as $$
                      from (select * from ranked order by place, name limit 100) t), '[]'::jsonb),
     'me', (select jsonb_build_object('place', place, 'solved', solved, 'perfect', perfect) from ranked where user_id = auth.uid()))
 $$;
+
+-- The week (Monday to Sunday) that holds p_day: most dailies solved first, then fewest mistakes in them.
+create or replace function public.leaderboard_week(p_game text, p_day date) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with wk as (
+    select date_trunc('week', p_day)::date as mon
+  ), per as (
+    select pl.user_id, pr.display_name as name, count(*) as solved, sum(pl.mistakes)::int as mistakes
+    from public.plays pl
+    join public.profiles pr on pr.id = pl.user_id
+    cross join wk
+    where pl.game = p_game and pl.ranked and pl.status = 'won' and pl.flag is null and not pr.hidden
+      and pl.day between wk.mon and wk.mon + 6 and pl.day <= private.last_open_day()
+    group by pl.user_id, pr.display_name
+  ), ranked as (
+    select *, rank() over (order by solved desc, mistakes) as place from per
+  )
+  select jsonb_build_object(
+    'from', (select mon from wk),
+    'to', (select mon + 6 from wk),
+    'players', (select count(*) from ranked),
+    'top', coalesce((select jsonb_agg(jsonb_build_object('place', place, 'name', name, 'solved', solved, 'mistakes', mistakes) order by place, name)
+                     from (select * from ranked order by place, name limit 100) t), '[]'::jsonb),
+    'me', (select jsonb_build_object('place', place, 'solved', solved, 'mistakes', mistakes) from ranked where user_id = auth.uid()))
+$$;
+
+-- A player's own numbers for each game, from the dailies they finished on the puzzle's own day.
+-- A streak is a run of days solved in a row. It is still going while the day after the last solve
+-- can be played, and a loss on that day ends it.
+create or replace function public.my_stats() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  g text;
+  s jsonb;
+  out jsonb := '{}'::jsonb;
+begin
+  if uid is null then
+    raise exception 'Not signed in';
+  end if;
+  foreach g in array array['red-herring', 'knot'] loop
+    with fin as (
+      select day, status, mistakes from public.plays where user_id = uid and game = g and ranked and status <> 'play'
+    ), won as (
+      select day, day - (row_number() over (order by day))::int as run from fin where status = 'won'
+    ), runs as (
+      select max(day) as last, count(*)::int as len from won group by run
+    ), latest as (
+      select * from runs order by last desc limit 1
+    )
+    select jsonb_build_object(
+      'played', (select count(*) from fin),
+      'solved', (select count(*) from fin where status = 'won'),
+      'perfect', (select count(*) from fin where status = 'won' and mistakes = 0),
+      'by_mistakes', jsonb_build_array((select count(*) from fin where status = 'won' and mistakes = 0),
+                                       (select count(*) from fin where status = 'won' and mistakes = 1),
+                                       (select count(*) from fin where status = 'won' and mistakes = 2),
+                                       (select count(*) from fin where status = 'won' and mistakes = 3)),
+      'lost', (select count(*) from fin where status = 'lost'),
+      'streak', coalesce((select len from latest
+                          where last + 1 >= private.first_open_day()
+                            and not exists (select 1 from fin where fin.day = latest.last + 1 and fin.status = 'lost')), 0),
+      'best', coalesce((select max(len) from runs), 0))
+    into s;
+    out := out || jsonb_build_object(g, s);
+  end loop;
+  return out;
+end $$;
 
 -- Accounts ---------------------------------------------------------------------------------
 -- A signed-in player's name, made the first time it is asked for. Guests (anonymous sign-ins) have none.
@@ -390,6 +517,7 @@ language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'profile', (select to_jsonb(p) from public.profiles p where p.id = auth.uid()),
     'daily_results', coalesce((select jsonb_agg(to_jsonb(pl) - 'user_id' order by pl.day, pl.game) from public.plays pl where pl.user_id = auth.uid()), '[]'::jsonb),
+    'dailies_opened', coalesce((select jsonb_agg(to_jsonb(o) - 'user_id' order by o.day, o.game) from private.opens o where o.user_id = auth.uid()), '[]'::jsonb),
     'practice_progress', coalesce((select jsonb_agg(to_jsonb(s) - 'user_id') from public.saves s where s.user_id = auth.uid()), '[]'::jsonb))
 $$;
 
@@ -403,13 +531,48 @@ begin
   delete from auth.users where id = auth.uid();
 end $$;
 
+-- Looking after the leaderboards -----------------------------------------------------------
+-- For the site's owner, in the Supabase SQL editor. Nobody else can run these. Hoodwink's ID is red-herring.
+--   select private.hide_player('Some Name');      -- off every leaderboard (private.show_player puts them back)
+--   select private.remove_result('Some Name', 'red-herring', '2027-01-05');   -- one result off (private.restore_result)
+--   select p.display_name, pl.* from public.plays pl join public.profiles p on p.id = pl.user_id where pl.flag is not null;
+create or replace function private.hide_player(p_name text) returns text
+language plpgsql volatile set search_path = '' as $$
+begin
+  update public.profiles set hidden = true where lower(display_name) = lower(trim(p_name));
+  return case when found then p_name || ' is hidden from the leaderboards' else 'No player is called ' || p_name end;
+end $$;
+
+create or replace function private.show_player(p_name text) returns text
+language plpgsql volatile set search_path = '' as $$
+begin
+  update public.profiles set hidden = false where lower(display_name) = lower(trim(p_name));
+  return case when found then p_name || ' is back on the leaderboards' else 'No player is called ' || p_name end;
+end $$;
+
+create or replace function private.remove_result(p_name text, p_game text, p_day date) returns text
+language plpgsql volatile set search_path = '' as $$
+begin
+  update public.plays set flag = 'removed'
+   where game = p_game and day = p_day and user_id = (select id from public.profiles where lower(display_name) = lower(trim(p_name)));
+  return case when found then 'Removed ' || p_name || '''s result for ' || p_game || ' on ' || p_day else 'No such result' end;
+end $$;
+
+create or replace function private.restore_result(p_name text, p_game text, p_day date) returns text
+language plpgsql volatile set search_path = '' as $$
+begin
+  update public.plays set flag = null
+   where game = p_game and day = p_day and user_id = (select id from public.profiles where lower(display_name) = lower(trim(p_name)));
+  return case when found then 'Put back ' || p_name || '''s result for ' || p_game || ' on ' || p_day else 'No such result' end;
+end $$;
+
 -- Who may call what ------------------------------------------------------------------------
 revoke all on all functions in schema private from public, anon, authenticated;
 revoke all on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
-                       public.leaderboard(text, date), public.leaderboard_all(text), public.my_profile(),
-                       public.set_display_name(text), public.my_data(), public.delete_my_account()
+                       public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date),
+                       public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account()
   from public, anon, authenticated;
-grant execute on function public.leaderboard(text, date), public.leaderboard_all(text) to anon, authenticated;
+grant execute on function public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date) to anon, authenticated;
 grant execute on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
-                          public.my_profile(), public.set_display_name(text), public.my_data(), public.delete_my_account()
+                          public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account()
   to authenticated;

@@ -83,6 +83,12 @@ bad_insert('red-herring', [RH[0], RH[1], RH[2], ['Low', ['hail', 'KIDNEY', 'CORN
 bad_insert('knot', [KN[0], KN[1], KN[3], KN[2]], None, 'share exactly one', 'rejects a Knot whose loop is broken')
 bad_insert('red-herring', RH, board_of(RH)[:-1] + ['XYZ'], 'board must hold', 'rejects a board that does not match the words')
 
+# The tests run on a clock of their own, set to 06:00 UTC today: yesterday's puzzle still counts and tomorrow's
+# isn't out anywhere yet. Solves here take no time at all, so the too-fast rule waits for its own test below.
+def at(hhmmss, days=0):
+    owner(f"update private.settings set test_clock = (date_trunc('day', now() at time zone 'utc') at time zone 'utc') + interval '{days} days' + interval '{hhmmss}'")
+at('06:00:00')
+owner('update private.settings set min_solve_seconds = 0')
 owner("update private.settings set launch_day = private.today() - 6")
 add('red-herring', 0, RH)
 add('red-herring', -1, RH)
@@ -200,6 +206,134 @@ val, err = call(C, 'select public.delete_my_account()')
 lb, _ = call(A, "select public.leaderboard('red-herring', %s)", T)
 check(err is None and [r['name'] for r in lb['top']] == ['Night Owl 7', 'Slow Sleuth'] and owner('select count(*) from public.plays where user_id = %s', C)[0][0] == 0,
       f'deleting an account removes the player and their results ({err})')
+
+val, _ = call(A, 'select public.my_data()')
+check(any(o['day'] == T and o['game'] == 'red-herring' for o in val['dailies_opened']) if val else False,
+      'the download includes when each daily was first opened')
+
+# --- fair play: when a day's puzzle opens, and when it stops counting ---------------------
+add('red-herring', 1, RH)
+TOM = str(owner('select private.today() + 1')[0][0])
+F1, F2, F3, F4, S = (str(uuid.uuid4()) for _ in range(5))
+for name, u in (('Fair Player 1', F1), ('Fair Player 2', F2), ('Fair Player 3', F3), ('Fair Player 4', F4), ('Streak Keeper', S)):
+    owner('insert into auth.users (id, is_anonymous) values (%s, false)', u)
+    owner('insert into public.profiles (id, display_name) values (%s, %s)', u, name)
+at('09:00:00')
+raises(F1, "select public.get_daily('red-herring', %s)", "isn't out yet", "at 09:00 UTC tomorrow's puzzle isn't out anywhere yet", TOM)
+at('10:30:00')
+st, err = call(F1, "select public.get_daily('red-herring', %s)", TOM)
+check(err is None and len(st['board']) == 16, f"at 10:30 UTC it is tomorrow in the first time zone, so tomorrow's puzzle opens ({err})")
+st, err = call(F1, "select public.get_daily('red-herring', %s)", Y)
+check(err is None and st['ranked'] is True, "and yesterday's puzzle still counts")
+at('12:30:00')
+st, err = call(F2, "select public.get_daily('red-herring', %s)", Y)
+check(err is None and st['ranked'] is False, "after 12:00 UTC yesterday is over everywhere, so its puzzle no longer counts")
+
+# --- fair play: guesses a minute ----------------------------------------------------------
+owner('update private.settings set guesses_per_minute = 3')
+at('13:00:00')
+for ws in (['RAIN', 'ORANGE', 'BROAD', 'HAIL'], ['SNOW', 'LIME', 'RUNNER', 'KIDNEY'], ['SLEET', 'LEMON', 'BAKED', 'CORNER']):
+    st, err = guess(F3, ws)
+check(err is None and st['mistakes'] == 3, f'guesses up to the limit go through ({err})')
+raises(F3, 'select public.submit_guess(%s, %s, %s)', 'lot of guesses', 'one more within the minute is refused', 'red-herring', T, RH[0][1])
+st, _ = call(F3, "select public.get_daily('red-herring', %s)", T)
+check(st['mistakes'] == 3 and st['status'] == 'play' and st['solved'] == [], 'and the refused guess costs nothing')
+at('13:01:01')
+st, err = guess(F3, RH[0][1])
+check(err is None and st['result'] == 'correct', f'a minute later guesses go through again ({err})')
+owner('update private.settings set guesses_per_minute = 30')
+
+# --- fair play: solves too fast to be real -------------------------------------------------
+owner('update private.settings set min_solve_seconds = 15')
+at('14:00:00')
+call(F1, "select public.get_daily('red-herring', %s)", T)
+at('14:00:05')
+for _, ws in RH:
+    st, err = guess(F1, ws)
+check(st['status'] == 'won' and st['flag'] == 'too_fast', f"a solve 5 seconds after opening is too fast to be real ({st['status']}, {st.get('flag')})")
+at('14:00:00')
+call(F2, "select public.get_daily('red-herring', %s)", T)
+at('14:01:30')
+for _, ws in RH:
+    st, err = guess(F2, ws)
+check(st['status'] == 'won' and st['flag'] is None, 'a solve 90 seconds after opening counts')
+at('15:00:00')
+for _, ws in RH:
+    st, err = guess(F4, ws)
+check(st['flag'] == 'too_fast', 'skipping the opening still gets timed, from the first guess')
+owner('update private.settings set min_solve_seconds = 0')
+names = lambda: [r['name'] for r in call('anon', "select public.leaderboard('red-herring', %s)", T)[0]['top']]
+check('Fair Player 2' in names() and 'Fair Player 1' not in names() and 'Fair Player 4' not in names(), f'too-fast solves stay off the leaderboard ({names()})')
+
+# --- the owner's tools -----------------------------------------------------------------------
+msg = owner("select private.hide_player('fair player 2')")[0][0]
+check('Fair Player 2' not in names() and msg.endswith('hidden from the leaderboards'), f'the owner can hide a player ({msg})')
+owner("select private.show_player('Fair Player 2')")
+check('Fair Player 2' in names(), 'and show them again')
+msg = owner("select private.remove_result('Fair Player 2', 'red-herring', %s)", T)[0][0]
+check('Fair Player 2' not in names() and msg.startswith('Removed'), f'the owner can take one result off ({msg})')
+owner("select private.restore_result('Fair Player 2', 'red-herring', %s)", T)
+check('Fair Player 2' in names(), 'and put it back')
+check(owner("select private.hide_player('Nobody Here')")[0][0] == 'No player is called Nobody Here', 'an unknown name is reported, not ignored')
+raises(A, "select private.hide_player('Fair Player 2')", 'permission denied', "players can't use the owner's tools")
+
+# --- the weekly board ------------------------------------------------------------------------
+MON = str(owner("select date_trunc('week', private.today() - 21)::date")[0][0])
+for k in range(-1, 8):
+    owner("insert into private.daily_puzzles (game, day, groups, board) values ('red-herring', %s::date + %s, %s, %s) on conflict do nothing",
+          MON, k, groups_json(RH), board_of(RH))
+def played(u, k, status, mistakes, flag=None, game='red-herring'):
+    owner("insert into public.plays (user_id, game, day, ranked, status, mistakes, flag, finished_at) values (%s, %s, %s::date + %s, true, %s, %s, %s, now())",
+          u, game, MON, k, status, mistakes, flag)
+played(F1, 0, 'won', 1); played(F1, 1, 'won', 1); played(F1, 2, 'won', 0); played(F1, 7, 'won', 0)    # 3 solved, 2 mistakes (the 4th is next week)
+played(F2, 0, 'won', 0); played(F2, 3, 'won', 1); played(F2, 6, 'won', 0)                            # 3 solved, 1 mistake
+played(F3, 1, 'won', 0); played(F3, 2, 'won', 0); played(F3, 4, 'lost', 4); played(F3, -1, 'won', 0)  # 2 solved (Sunday before doesn't count)
+played(F4, 0, 'won', 0, 'too_fast'); played(F4, 1, 'lost', 4)                                        # nothing that counts
+wk, err = call('anon', "select public.leaderboard_week('red-herring', %s::date + 3)", MON)
+rows = [(r['name'], r['place'], r['solved'], r['mistakes']) for r in wk['top']] if wk else None
+check(err is None and wk['from'] == MON and rows == [('Fair Player 2', 1, 3, 1), ('Fair Player 1', 2, 3, 2), ('Fair Player 3', 3, 2, 0)],
+      f'weekly board: most solved first, then fewest mistakes; Monday to Sunday only; flagged results left out ({err or rows})')
+wk, _ = call(F1, "select public.leaderboard_week('red-herring', %s)", MON)
+check(wk['me'] == {'place': 2, 'solved': 3, 'mistakes': 2} and wk['players'] == 3, f"a player sees their own week ({wk['me']})")
+played(F3, 5, 'won', 1)
+wk, _ = call(F3, "select public.leaderboard_week('red-herring', %s)", MON)
+check([r['place'] for r in wk['top']] == [1, 1, 3] and wk['me'] == {'place': 1, 'solved': 3, 'mistakes': 1}, f"the board updates as the week goes on, and a tie shares first place ({wk['me']})")
+played(F1, 4, 'won', 1); played(F2, 4, 'won', 2)
+wk, _ = call(F3, "select public.leaderboard_week('red-herring', %s)", MON)
+check([(r['name'], r['place']) for r in wk['top']][:2] == [('Fair Player 1', 1), ('Fair Player 2', 1)], 'equal solves and mistakes share a place')
+
+# --- streaks and stats -------------------------------------------------------------------------
+at('06:00:00')
+for k in range(1, 11):
+    owner("insert into private.daily_puzzles (game, day, groups, board) values ('red-herring', private.today() - %s, %s, %s) on conflict do nothing",
+          k, groups_json(RH), board_of(RH))
+def streak_play(k, status, mistakes):
+    owner("insert into public.plays (user_id, game, day, ranked, status, mistakes) values (%s, 'red-herring', private.today() - %s, true, %s, %s)",
+          S, k, status, mistakes)
+for k, m in zip(range(10, 3, -1), (0, 1, 0, 2, 0, 0, 3)):
+    streak_play(k, 'won', m)         # 7 days in a row
+streak_play(3, 'lost', 4)
+streak_play(2, 'won', 0)
+streak_play(1, 'won', 1)             # 2 days in a row, up to yesterday
+st, err = call(S, 'select public.my_stats()')
+rh = st['red-herring'] if st else None
+check(err is None and rh == {'played': 10, 'solved': 9, 'perfect': 5, 'by_mistakes': [5, 2, 1, 1], 'lost': 1, 'streak': 2, 'best': 7},
+      f'stats: played, solved, perfect, mistakes, current and best streak ({err or rh})')
+check(st['knot'] == {'played': 0, 'solved': 0, 'perfect': 0, 'by_mistakes': [0, 0, 0, 0], 'lost': 0, 'streak': 0, 'best': 0}, 'a game not played yet shows zeros')
+at('23:30:00')
+check(call(S, 'select public.my_stats()')[0]['red-herring']['streak'] == 2, "the streak keeps going while today's puzzle can still be played")
+at('13:00:00', days=1)
+check(call(S, 'select public.my_stats()')[0]['red-herring']['streak'] == 0, 'missing a day ends the streak once that day is over everywhere')
+at('06:00:00')
+streak_play(0, 'lost', 4)
+rh = call(S, 'select public.my_stats()')[0]['red-herring']
+check(rh['streak'] == 0 and rh['best'] == 7 and rh['lost'] == 2, 'a loss ends the streak, and the best one stays')
+raises('anon', 'select public.my_stats()', 'permission denied', 'signed-out visitors have no stats')
+
+# --- deleting an account takes the fair-play records too ---------------------------------
+call(F1, 'select public.delete_my_account()')
+check(owner('select (select count(*) from private.opens where user_id = %s) + (select count(*) from private.guess_rate where user_id = %s)', F1, F1)[0][0] == 0,
+      'deleting an account removes its opening times and guess count')
 
 print('\nAll database checks passed.' if not fails else f'\n{len(fails)} FAILED')
 sys.exit(1 if fails else 0)

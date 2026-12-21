@@ -105,3 +105,16 @@
 .lb-name{font-weight:600;overflow-wrap:anywhere}
 .lb-score{color:var(--pi-2);font-size:15px;white-space:nowrap}
 @media (max-width:420px){.lb-list li{gap:9px;padding:6px 4px}.lb-score{font-size:14px}}
+
+/* Your stats, on the account page */
+.st-games{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px 28px;margin-bottom:16px}
+.st-game h3{margin:0 0 10px}
+.st-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 14px}
+.st-nums div{display:flex;flex-direction:column-reverse;justify-content:flex-end;align-items:center;gap:2px;text-align:center}
+.st-nums dt{color:var(--pi-2);font-size:13px;line-height:1.2}
+.st-nums dd{margin:0;font:800 condensed 30px/1.05 var(--sans);font-variant-numeric:tabular-nums}
+.st-bars{display:grid;gap:5px;margin:0;padding:0;list-style:none}
+.st-bars li{display:grid;grid-template-columns:10ch minmax(0,1fr);align-items:center;gap:10px;font-size:14px}
+.st-bar{box-sizing:border-box;width:calc(28px + (100% - 28px) * var(--w));padding:2px 8px;border-radius:6px;background:var(--l1);color:#22190f;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.st-1{background:var(--l2)}.st-2{background:var(--l3)}.st-3{background:var(--l4)}
+.st-x{background:color-mix(in srgb,var(--pi) 14%,transparent);color:var(--pi)}

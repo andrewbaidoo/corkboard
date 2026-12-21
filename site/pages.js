@@ -12,6 +12,9 @@ const slug = id => (site.slug ? site.slug(id) : id);   // a game's name in links
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const cloud = () => site.cloud;
 const mistakes = m => m ? `${m} mistake${m > 1 ? 's' : ''}` : 'Perfect';
+const solves = n => `${n} solved`;
+const mistakesLower = m => m ? mistakes(m) : 'no mistakes';
+const mondayOf = (day, shift) => shift(day, -((new Date(day + 'T12:00:00').getDay() + 6) % 7));
 const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const signedIn = () => { const c = cloud(); return !!(c && c.state.user && !c.state.user.guest); };
 
@@ -207,17 +210,21 @@ pages.lede = (game, day, s) => {
 let placeAsked = 0;
 pages.note = (game, day, s) => {
   const c = cloud(), href = `#leaderboard-${slug(game)}-${day}`;
+  if (s && s.flag === 'too_fast') return 'That was quicker than anyone could read the cards, so it isn’t on the leaderboard.';
+  if (s && s.flag === 'removed') return 'This result has been taken off the leaderboard.';
   if (s && !s.ranked) return 'You played this after its day, so it isn’t on the leaderboard.';
   if (c.state.user && c.state.user.guest) return `You played as a guest, so your result isn’t on the leaderboard. <a href="#account">Sign in</a> and it will be.`;
   if (!c.state.name) return `<a href="${href}">See the leaderboard</a>`;
   if (s && s.status === 'lost') return `Only people who solve it go on <a href="${href}">the leaderboard</a>.`;
-  // Your place comes from the server a moment after the card opens, and replaces this line.
+  // Your place and streak come from the server a moment after the card opens, and replace this line.
   const id = `place-${++placeAsked}`;
-  c.daily.board(game, day).then(d => {
-    const line = document.getElementById(id);
-    if (!line || !d || !d.me) return;
-    line.innerHTML = (d.solved > 1 ? `You’re ${ordinal(d.me.place)} of the ${d.solved} people who’ve solved it so far.` : 'You’re the first to solve it.') +
-      ` <a href="${href}">See the leaderboard</a>`;
+  Promise.all([c.daily.board(game, day), s && s.status === 'won' ? c.daily.stats().catch(() => null) : null]).then(([d, st]) => {
+    const line = document.getElementById(id), run = st && st[game] ? st[game].streak : 0;
+    const said = [];
+    if (d && d.me) said.push(d.solved > 1 ? `You’re ${ordinal(d.me.place)} of the ${d.solved} people who’ve solved it so far.` : 'You’re the first to solve it.');
+    if (run > 1) said.push(`That’s ${run} days in a row.`);
+    if (!line || !said.length) return;
+    line.innerHTML = `${said.join(' ')} <a href="${href}">See the leaderboard</a>`;
   }).catch(() => {});
   return `<span id="${id}">You’re on <a href="${href}">the leaderboard</a> as ${esc(c.state.name)}.</span>`;
 };
@@ -295,14 +302,20 @@ pages.leaderboard = {
         </div>
         <div data-ref="day"><p class="pg-small">Loading…</p></div>
       </section>
+      <section class="pg-card" aria-labelledby="lbWeekT">
+        <h2 id="lbWeekT" data-ref="weekT"></h2>
+        <div data-ref="week"><p class="pg-small">Loading…</p></div>
+      </section>
       <section class="pg-card" aria-labelledby="lbAllT">
         <h2 id="lbAllT">All time</h2>
         <div data-ref="all"><p class="pg-small">Loading…</p></div>
       </section>
-      <p class="pg-small pg-center">Each day, the fewer mistakes you make, the higher you rank, and people with the same number share a place. Only puzzles finished on their own day count. All time puts perfect solves first, then total solves.</p>`);
+      <p class="pg-small pg-center">Each day, the fewer mistakes you make, the higher you rank, and people with the same number share a place. Each week runs from Monday to Sunday and ranks the most dailies solved first, then the fewest mistakes. Only puzzles finished on their own day count. All time puts perfect solves first, then total solves.</p>`);
     const ref = n => root.querySelector(`[data-ref="${n}"]`);
     let alive = true;
     ref('dayT').textContent = `Daily No.\u00a0${number(day)}, ${pretty(day).replace(' ', '\u00a0')}`;
+    const mon = mondayOf(day, shift), thisWeek = mon === mondayOf(today(), shift);
+    ref('weekT').textContent = thisWeek ? 'This week' : `Week of ${pretty(mon).replace(' ', '\u00a0')}`;
     const step = (el, d, ok) => {
       if (ok) el.href = `#leaderboard-${slug(game)}-${d}`;
       else { el.removeAttribute('href'); el.setAttribute('aria-disabled', 'true'); }
@@ -315,8 +328,15 @@ pages.leaderboard = {
     }
     async function draw() {
       if (c.hasStoredSession()) { try { await c.load(); } catch (e) {} }
-      const [d, a] = await Promise.all([c.daily.board(game, day).catch(e => ({error: e.message})), c.daily.allTime(game).catch(e => ({error: e.message}))]);
+      const [d, w, a] = await Promise.all([c.daily.board(game, day).catch(e => ({error: e.message})),
+        c.daily.week(game, day).catch(e => ({error: e.message})), c.daily.allTime(game).catch(e => ({error: e.message}))]);
       if (!alive) return;
+      if (w.error) ref('week').innerHTML = `<p>${esc(w.error)}</p>`;
+      else {
+        const me = w.me ? `<p class="lb-me">You’re ${ordinal(w.me.place)} ${thisWeek ? 'this week' : 'that week'}, with ${solves(w.me.solved)} and ${mistakesLower(w.me.mistakes).toLowerCase()}.</p>` : '';
+        ref('week').innerHTML = me + (w.top.length ? rows(w.top, r => `<span class="lb-score">${solves(r.solved)}, ${mistakesLower(r.mistakes).toLowerCase()}</span>`)
+          : `<p>${thisWeek ? 'No one has solved a daily this week yet.' : 'No one solved a daily that week.'}</p>`);
+      }
       if (d.error) ref('day').innerHTML = `<p>${esc(d.error)}</p>`;
       else {
         const playLink = day === today() ? ` <a href="#${slug(game)}-daily">Play today’s ${UNIT[game]}</a>` : '';
@@ -401,11 +421,43 @@ pages.account = {
           <div class="pg-actions"><button class="btn" type="button" data-act="data">Download my data</button><button class="btn" type="button" data-act="out">Sign out</button></div>
           <p class="pg-small" style="margin-top:14px"><a href="privacy.html">How we use your data</a></p>
         </div>
+        <div class="pg-card" data-ref="stats"><h2>Your stats</h2><p class="pg-small">Loading…</p></div>
         <div class="pg-card pg-danger"><h2>Delete account</h2>
           <p>This removes your name, your daily results and your saved progress from Corkboard. Progress in this browser stays.</p>
           <button class="btn" type="button" data-act="delete">Delete my account</button>
         </div>
         ${confirmDialog(false)}`;
+      fillStats();
+    }
+    // Stats for a signed-in player, asked for once per visit to the page.
+    let stats = null, statsAsked = false;
+    function statsCard(s) {
+      const game = g => {
+        const t = s[g], most = Math.max(1, ...t.by_mistakes, t.lost);
+        const bar = (label, n, k) => `<li><span>${label}</span><span class="st-bar st-${k}" style="--w:${(n / most).toFixed(3)}">${n}</span></li>`;
+        return `<section class="st-game" aria-label="${NAME[g]}"><h3>${NAME[g]}</h3>
+          <dl class="st-nums">
+            <div><dt>Played</dt><dd>${t.played}</dd></div>
+            <div><dt>Solved</dt><dd>${t.played ? Math.round(100 * t.solved / t.played) : 0}%</dd></div>
+            <div><dt>Streak</dt><dd>${t.streak}</dd></div>
+            <div><dt>Best streak</dt><dd>${t.best}</dd></div>
+          </dl>
+          ${t.played ? `<ul class="st-bars">${bar('Perfect', t.by_mistakes[0], 0)}${bar('1 mistake', t.by_mistakes[1], 1)}${bar('2 mistakes', t.by_mistakes[2], 2)}${bar('3 mistakes', t.by_mistakes[3], 3)}${bar('Not solved', t.lost, 'x')}</ul>`
+                      : `<p class="pg-small">No ${UNIT[g]}s finished yet.</p>`}
+        </section>`;
+      };
+      return '<h2>Your stats</h2>' + (GAMES.some(g => s[g].played)
+        ? `<div class="st-games">${GAMES.map(game).join('')}</div><p class="pg-small">These count the dailies you finished on their own day. A streak is the days in a row you solved, and it keeps going until you miss one.</p>`
+        : '<p>Your stats start with your first daily puzzle.</p>');
+    }
+    function fillStats() {
+      const el = body.querySelector('[data-ref="stats"]');
+      if (!el) return;
+      if (stats) { el.innerHTML = statsCard(stats); return; }
+      if (statsAsked) return;
+      statsAsked = true;
+      c.daily.stats().then(s => { stats = s; if (alive) fillStats(); })
+        .catch(x => { const e = body.querySelector('[data-ref="stats"]'); if (e) e.innerHTML = `<h2>Your stats</h2><p>${esc(x.message)}</p>`; });
     }
     const err = (msg) => { const e = body.querySelector('[data-ref="err"]'); if (e) { e.textContent = msg; e.hidden = !msg; } };
     async function lock(btn, fn) {

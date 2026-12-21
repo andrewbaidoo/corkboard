@@ -282,7 +282,9 @@ const daily = {
   guess: (game, day, words) => rpc('submit_guess', {p_game: game, p_day: day, p_words: words}),
   days: game => rpc('daily_days', {p_game: game}),
   board: (game, day) => rpc('leaderboard', {p_game: game, p_day: day}, false),
-  allTime: game => rpc('leaderboard_all', {p_game: game}, false)
+  allTime: game => rpc('leaderboard_all', {p_game: game}, false),
+  week: (game, day) => rpc('leaderboard_week', {p_game: game, p_day: day}, false),
+  stats: () => rpc('my_stats')
 };
 
 site.cloud = {
