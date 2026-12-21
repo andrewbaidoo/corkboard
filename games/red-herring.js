@@ -112,11 +112,11 @@ const TEMPLATE = `
     <div class="rh-sheet">
       <button class="rh-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="rh-howT">How to play</h2>
-      <p>Sort the sixteen cards into four groups of four. Each group has something in common.</p>
+      <p>Sort the sixteen cards into four groups of four. Each group has something in common, and Hoodwink does its best to hide which is which.</p>
       <ul>
         <li>Tap four cards, then press <b>Submit</b>. A right guess ties that group together with red string.</li>
         <li>You have four pins, and each wrong guess costs one. <b>One away</b> means three of your four belong together.</li>
-        <li>Some links are plain, like garden birds. Others are sneakier, like hidden words, sound-alikes, anagrams, or words that go in front of another word. A card might seem to fit two groups, but every puzzle has only one solution.</li>
+        <li>Some links are plain, like garden birds. Others are sneakier, like hidden words, sound-alikes, anagrams, or words that go in front of another word. Every puzzle also plants a few cards that seem to fit two groups. They’re there to lead you astray, and only one way of sorting them works.</li>
       </ul>
       <div class="rh-ex rh-l1"><b>Garden birds</b><span>Robin, wren, finch, crow</span></div>
       <div class="rh-ex rh-l4"><b>___cake</b><span>Pan, cheese, fish, sponge</span></div>
@@ -551,10 +551,10 @@ function mount(root, opts = {}) {
   // fresh: straight after a win, so the card fills in with a little ceremony
   function openResult(s, fresh) {
     const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Hoodwink of the day' : `Daily case No. ${daily.number}`) : `Case ${cur + 1}`;
-    ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'Case unsolved';
+    ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'You’ve been hoodwinked!';
     ref('rText').textContent = won
       ? (m ? `${name} solved with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} solved without a single mistake.`)
-      : `${name} got away this time. The full solution is on the board.`;
+      : `${name} fooled you this time. The full solution is on the board.`;
     if (daily) {
       const note = ref('rNote'), html = daily.note(s || null);
       note.innerHTML = html || '';

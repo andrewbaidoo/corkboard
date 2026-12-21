@@ -2,7 +2,7 @@
 
 A small website of original word puzzles:
 
-- **Hoodwink**: sort sixteen words into four hidden groups of four.
+- **Hoodwink**: sort sixteen words into four hidden groups of four, while decoy words that seem to fit two groups try to lead you astray.
 - **Knot**: twelve cards hide four groups of four joined in a loop, so four cards belong to two groups.
 
 It is a static site: plain HTML, CSS and JavaScript with no build step, so any static host can serve it.
