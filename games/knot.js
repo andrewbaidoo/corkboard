@@ -28,6 +28,8 @@ const P = [
 
 const EMO = ['🟨', '🟦', '🟧', '🟪'], KNOT = '🪢';
 const KEY = 'knot-v1';
+// The rule in one line: always above a practice board, and above today's daily until a player has untied a knot.
+const RULE = 'Find the four groups. They link up in a loop, so four of the cards belong to two groups.';
 const BADGE = '<svg class="kn-badge" viewBox="0 0 28 14" aria-hidden="true"><path d="M2 7c5-8 9-8 12 0s7 8 12 0"/><circle cx="14" cy="7" r="2.6"/></svg>';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ICON = (name, alt = '') => (window.Corkboard && window.Corkboard.icon && window.Corkboard.icon(name)) || alt;
@@ -76,7 +78,7 @@ const TEMPLATE = `
       </nav>
       <button class="kn-chip kn-help" data-act="help" type="button" aria-label="How to play">${ICON('help', '?')}</button>
     </header>
-    <p class="kn-lede" data-ref="lede">Find the four groups. They link up in a loop, so four of the cards belong to two groups.</p>
+    <p class="kn-lede" data-ref="lede">${RULE}</p>
     <div class="kn-stage">
       <div class="kn-toast" data-ref="toast" role="status" aria-live="polite"></div>
       <div class="kn-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
@@ -147,6 +149,14 @@ function mount(root, opts = {}) {
   const board = ref('board'), toastEl = ref('toast'), pins = [...root.querySelectorAll('.kn-pins i')];
   const stage = root.querySelector('.kn-stage'), stampEl = ref('stamp');
   const howD = ref('how'), resD = ref('result'), filesD = ref('files');
+  // Whether the player has untied a knot yet, here or in a daily. Until then today's daily shows the rule too.
+  const TIP = 'corkboard-knot-tip';
+  let knows = false;
+  function learnt() {
+    if (knows) return true;
+    try { if (localStorage.getItem(TIP) === 'done') return (knows = true); } catch (e) {}
+    return (knows = Object.values((store || readStore()).games).some(x => x && x.status === 'won'));
+  }
   const ctx = document.createElement('canvas').getContext('2d');
   const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
   let store = daily ? null : readStore(opts.saved), cur = 0, g = null, sel = [], busy = false, alive = true, tt = 0, raf = 0, party = null;
@@ -227,6 +237,8 @@ function mount(root, opts = {}) {
   }
   function meta() {
     const done = !!g && g.status !== 'play', left = 4 - (g ? g.mistakes : 0);
+    if (g && g.status === 'won' && !knows) { knows = true; try { localStorage.setItem(TIP, 'done'); } catch (e) {} }
+    if (daily && done && ref('lede').textContent === RULE) ref('lede').hidden = true;
     if (!party && g) {
       stampEl.hidden = g.status !== 'won';
       stampEl.classList.toggle('kn-set', g.status === 'won');
@@ -325,7 +337,7 @@ function mount(root, opts = {}) {
     const order = Array.isArray(mine) && mine.length === s.board.length && s.board.every(w => mine.includes(w)) ? mine.slice() : s.board.slice();
     g = {order, found: s.solved.map(x => x.i), mistakes: s.mistakes, guesses: s.grid || [], wrong: s.wrong.slice(), status: s.status};
     if (g.status === 'lost' && complete()) { g.found.push(...[0, 1, 2, 3].filter(k => !g.found.includes(k))); g.order = []; }
-    const lede = daily.lede(s);
+    const lede = daily.lede(s) || (s.status === 'play' && !learnt() ? RULE : '');
     ref('lede').textContent = lede;
     ref('lede').hidden = !lede;
     render();
