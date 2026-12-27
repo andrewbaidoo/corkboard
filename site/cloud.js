@@ -16,7 +16,7 @@ const CONFIG = {
 const AUTH_KEY = 'sb-jeyvkqwwvushwuhtwcqo-auth-token';
 const NEXT_KEY = 'corkboard-after-sign-in';
 const LINK_KEY = 'corkboard-linking-google';   // this tab just sent a guest off to add Google
-const GAMES = ['red-herring', 'knot'];
+const GAMES = ['red-herring', 'knot', 'thread-the-needle'];   // the games public.saves takes
 
 let client = null, loading = null, pushTimer = 0;
 const pending = {};

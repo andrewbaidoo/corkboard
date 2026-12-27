@@ -185,11 +185,14 @@ alter table private.guess_rate enable row level security;
 -- Practice progress (the open puzzle archive), kept so it follows a player between devices.
 create table if not exists public.saves (
   user_id uuid not null references auth.users (id) on delete cascade,
-  game text not null check (game in ('red-herring', 'knot')),
+  game text not null check (game in ('red-herring', 'knot', 'thread-the-needle')),
   data jsonb not null check (pg_column_size(data) < 200000),
   updated_at timestamptz not null default now(),
   primary key (user_id, game)
 );
+-- The games it takes, again for a database made before a game joined (Thread the Needle, December 2026).
+alter table public.saves drop constraint if exists saves_game_check;
+alter table public.saves add constraint saves_game_check check (game in ('red-herring', 'knot', 'thread-the-needle'));
 alter table public.saves enable row level security;
 drop policy if exists "Players keep their own saves" on public.saves;
 create policy "Players keep their own saves" on public.saves for all to authenticated
