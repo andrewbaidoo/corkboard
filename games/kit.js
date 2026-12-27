@@ -1,4 +1,4 @@
-/* The kit the newer games are built on (Thread the Needle so far, with more to come).
+/* The kit the newer games are built on: Thread the Needle and Running Stitch so far.
    It draws what every game has (the title, the puzzle picker, How to play, the mistakes, the buttons, the result card,
    the puzzle list and the win stamp) and runs saving, moving between puzzles, mistakes, the win and the loss.
    Each game brings its own board: Corkboard.kit.make(def) returns the {title, cases, key, mount} the site registers.

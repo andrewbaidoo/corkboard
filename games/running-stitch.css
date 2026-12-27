@@ -1,0 +1,10 @@
+/* Running Stitch (games/running-stitch.js): sixteen cards picked in order. The pin on a picked card shows its place in
+   the order, and a found group's words are joined by a running stitch. Scoped with rs-; the rest comes from games/kit.css. */
+.rs-dash{display:inline-block;width:15px;height:0;margin:0 1px;vertical-align:.32em;border-top:2px dashed var(--red)}
+.rs-sum{display:grid;gap:8px;margin:12px 0 14px}
+.rs-sum .gk-band{min-height:56px;padding:9px 10px 7px}
+.rs-sum .gk-band b{font-size:14px}
+.rs-sum .gk-band span{font-size:13px}
+.rs-eg{min-height:64px;margin:8px 0 14px}
+.gk-rows i.rs-swap{display:grid;place-items:center;width:22px;background:none}
+.gk-rows i.rs-swap::before{content:"";width:16px;height:12px;background:var(--red);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12'%3E%3Cpath d='M1 3.5h12M10 .5l3 3-3 3M15 8.5H3M6 5.5l-3 3 3 3' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12'%3E%3Cpath d='M1 3.5h12M10 .5l3 3-3 3M15 8.5H3M6 5.5l-3 3 3 3' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
