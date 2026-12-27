@@ -1,4 +1,4 @@
-/* Corkboard's feel: the springy movements both games share, built on Motion (site/vendor/motion.js).
+/* Corkboard's feel: the springy movements the games share, built on Motion (site/vendor/motion.js).
    Each one does nothing when Motion is missing or the visitor asks for reduced motion, so the games work the same without it. */
 (() => {
 'use strict';
@@ -34,13 +34,13 @@ feel.glide = (before, els, key, how = {}) => {
 feel.land = (band, stage) => {
   if (!band || !live()) return;
   const m = M(), col = getComputedStyle(band).backgroundColor;
-  band.classList.remove('rh-fresh', 'kn-fresh');
+  band.classList.remove('rh-fresh', 'kn-fresh', 'gk-fresh');
   m.animate(band, {transform: ['scale(.9)', 'none']}, {type: m.spring, bounce: .5, duration: .55}).then(tidy(band, 'transform'), () => {});
   band.animate([{outline: `6px solid ${col}`, outlineOffset: '0px'}, {outline: '1px solid transparent', outlineOffset: '18px'}], {duration: 800, delay: 50, easing: 'cubic-bezier(.2,.7,.3,1)'});
   const name = band.querySelector('b'), list = band.querySelector('span');
   if (name) m.animate(name, {transform: ['scale(1.35)', 'none'], opacity: [0, 1]}, {type: m.spring, bounce: .45, duration: .5, delay: .05}).then(tidy(name, 'transform', 'opacity'), () => {});
   if (list) m.animate(list, {transform: ['translateY(6px)', 'none'], opacity: [0, 1]}, {duration: .3, delay: .16}).then(tidy(list, 'transform', 'opacity'), () => {});
-  band.querySelectorAll('.rh-tack,.kn-tack').forEach((t, k) => {
+  band.querySelectorAll('.rh-tack,.kn-tack,.gk-tack').forEach((t, k) => {
     m.animate(t, {transform: ['translateY(-12px) scale(1.5)', 'none'], opacity: [0, 1]}, {type: m.spring, bounce: .45, duration: .45, delay: .1 + k * .08})
       .then(tidy(t, 'transform', 'opacity'), () => {});
   });

@@ -16,7 +16,7 @@ const setPref = (name, on) => { const [key] = KEYS[name]; try { localStorage.set
 
 // Pressing. iPhones only show :active when the page listens for touches, so listen.
 const PRESS = 'button,a[href],[role=button]';
-const KEYCAP = '.btn,.rh-btn,.kn-btn,.rh-chip,.kn-chip,.menu .pill,.ticket';
+const KEYCAP = '.btn,.rh-btn,.kn-btn,.gk-btn,.rh-chip,.kn-chip,.gk-chip,.menu .pill,.ticket';
 const HOLD = 90;   // ms: the shortest a press shows, so a quick tap still reads as one
 let down = null, since = 0, pend = null, timer = 0;
 const release = el => el.classList.remove('down');
@@ -81,7 +81,7 @@ function buzz(kind, o = {}) {
 const iphone = /iPhone|iPod/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
 const canBuzz = () => vibrates() || iphone;
 // Only type=button: a label inside a submit button would take over the tap, and the form would not send.
-const TICK = 'button[type=button]:is(.rh-card,.kn-card,.btn,.rh-btn,.kn-btn,.rh-chip,.kn-chip),.theme button[type=button]';
+const TICK = 'button[type=button]:is(.rh-card,.kn-card,.gk-card,.btn,.rh-btn,.kn-btn,.gk-btn,.rh-chip,.kn-chip,.gk-chip),.theme button[type=button]';
 function ticks() {
   if (!iphone) return;
   if (!pref('buzz')) { document.querySelectorAll('.tick').forEach(t => t.remove()); return; }

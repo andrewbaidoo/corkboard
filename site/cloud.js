@@ -247,8 +247,10 @@ async function syncPractice() {
 }
 
 // Called by the site whenever a game saves; uploads a moment later, or straight away when the page is hidden.
+// Only games the database takes are sent (public.saves checks the ID), so a game still being tried out never
+// spoils the upload of the others.
 function queueSave(id, data) {
-  if (!state.user || state.user.guest || !data) return;
+  if (!state.user || state.user.guest || !data || !GAMES.includes(id)) return;
   pending[id] = data;
   clearTimeout(pushTimer);
   pushTimer = setTimeout(flush, 2500);

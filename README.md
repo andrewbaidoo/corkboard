@@ -4,6 +4,7 @@ A small website of original word puzzles:
 
 - **Hoodwink**: sort sixteen words into four hidden groups of four, while decoy words that seem to fit two groups try to lead you astray.
 - **Knot**: twelve cards hide four groups of four joined in a loop, so four cards belong to two groups.
+- **Thread the Needle**: nine cards make one thread, and each pair of neighbours makes one word. Any card that makes a word goes on, so a wrong turn can strand you, and taking cards back off costs pins. It has 10 practice threads so far, with no daily puzzle or leaderboard yet.
 
 It is a static site: plain HTML, CSS and JavaScript with no build step, so any static host can serve it.
 
@@ -16,6 +17,8 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `games/red-herring.css` | Styles for Hoodwink. |
 | `games/knot.js` | The Knot game and its 20 puzzles. |
 | `games/knot.css` | Styles for Knot. |
+| `games/kit.js`, `games/kit.css` | What the newer games share: the title and puzzle picker, How to play, mistakes, buttons, the result card, the puzzle list, the win stamp, saving and moving between puzzles. Each game brings only its board. |
+| `games/thread-the-needle.js`, `.css` | Thread the Needle and its 10 threads, each with every other pair of its cards that makes a word. |
 | `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key and the launch date. |
 | `site/base.css` | The shared look: colours, the cork texture, type, the header and footer, buttons and pins. |
 | `site/home.css` | The home page: the archive posters, the workshop notes and the call to play. |
@@ -28,7 +31,7 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `fonts/` | Archivo, one variable font file used in three widths, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares it; the licence sits beside the files. |
 | `privacy.html` | What the site keeps about players, who handles it, and how to download or delete it. |
 | `supabase/` | The database: `schema.sql`, tests that run it on a local Postgres, and the sign-in email templates in `emails/`. |
-| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Hoodwink's wordplay groups. `tools/make_emails.py` writes the email templates. |
+| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Hoodwink's wordplay groups; `python3 tools/thread_check.py games/thread-the-needle.js` confirms every thread runs only one way and no wrong turn runs too deep. `tools/make_emails.py` writes the email templates. |
 | `favicon.svg`, `apple-touch-icon.png`, `icon-*.png`, `manifest.webmanifest` | Browser tab and home-screen icons, and the details that let visitors add Corkboard to their home screen as an app. |
 | `social.png` | Preview image shown when the link is shared. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
@@ -51,8 +54,14 @@ Then open http://localhost:8000.
 1. Add `games/<name>.js` that registers itself:
    `window.Corkboard.games['<name>'] = { title, mount(root, opts) }`.
    `mount` draws the game into `root` and returns `{ go(n), state(), destroy() }`.
+   The easiest way is `Corkboard.kit.make(def)` from `games/kit.js`, which supplies all of that and asks the game
+   only for its board (see the comment at the top of the kit, and Thread the Needle).
 2. Add `games/<name>.css` with classes prefixed for that game.
-3. In `index.html`, link the CSS and script, add `'<name>'` to `GAMES`, and pin a poster for it on the home page.
+3. In `index.html`, link the CSS and script, add `'<name>'` to `GAMES` (with its link name in `SLUG`, its saved
+   progress key in `KEYS` and its puzzle word in `UNIT`), and give it a place on the home page.
+4. To keep signed-in players' progress for it, add its ID to `GAMES` in `site/cloud.js` and to the check on
+   `public.saves` in `supabase/schema.sql`, and run that change in the database. Until then its progress stays in
+   the browser.
 
 ## Publishing
 
