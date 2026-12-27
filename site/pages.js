@@ -7,7 +7,6 @@ const pages = site.pages = site.pages || {};
 const GAMES = ['red-herring', 'knot', 'thread-the-needle', 'running-stitch'];
 const NAME = {'red-herring': 'Hoodwink', knot: 'Knot', 'thread-the-needle': 'Thread the Needle', 'running-stitch': 'Running Stitch'};
 const UNIT = {'red-herring': 'case', knot: 'knot', 'thread-the-needle': 'thread', 'running-stitch': 'puzzle'};
-const OF_THE_DAY = {'red-herring': 'Hoodwink of the day', knot: 'Knot of the day', 'thread-the-needle': 'Thread of the day', 'running-stitch': 'Running Stitch of the day'};
 const LOST = {'red-herring': 'Got away', knot: 'Still tied', 'thread-the-needle': 'Snapped', 'running-stitch': 'Came apart'};
 // The games with a daily out by the given day: the newer games' dailies began after the launch.
 const dailyGames = day => GAMES.filter(g => cloud().dates.start(g) <= day);
@@ -22,10 +21,11 @@ const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n
 const signedIn = () => { const c = cloud(); return !!(c && c.state.user && !c.state.user.guest); };
 
 function frame(title, body, extra = '') {
-  return `<div class="pg${extra}"><div class="pg-wrap"><h1 class="pg-title">${title}</h1>${body}</div></div>`;
+  return `<div class="pg${extra}"><h1 class="pg-title">${title}</h1>${body}</div>`;
 }
+const icon = name => (site.icon ? site.icon(name) : '');
 function offline(root) {
-  root.innerHTML = frame('Daily', `<div class="pg-card"><p>The daily puzzles and leaderboards are on the website.</p><p><a class="btn go" href="https://corkboard.games/#daily">Open Corkboard online</a></p></div>`);
+  root.innerHTML = frame('Daily', `<p>The daily puzzles and leaderboards are on the website.</p><p><a class="btn go" href="https://corkboard.games/#daily">Open Corkboard online</a></p>`);
   return {destroy() { root.innerHTML = ''; }};
 }
 
@@ -37,182 +37,45 @@ function statusText(game, x) {
   return LOST[game];
 }
 
-// The red strings between today's pins, one between each pair of tickets side by side: a short rope that hangs between
-// them and swings when the pointer brushes it. Returns a cleanup function. With reduced motion, or on a narrow screen
-// where the tickets stack, they just hang still.
-let strungBefore = false;
-function rope(el) {
-  const svg = el.querySelector('.t-string'), paths = svg ? [...svg.querySelectorAll('path')] : [];
-  const tacks = [...el.querySelectorAll('.ticket .tack')];
-  const firstTime = !strungBefore && !matchMedia('(prefers-reduced-motion: reduce)').matches && !!(site.feel && site.feel.live());
-  strungBefore = true;
-  const stops = paths.map((path, k) => tacks[2 * k + 1] ? strand(el, svg, path, tacks[2 * k], tacks[2 * k + 1], firstTime) : null).filter(Boolean);
-  return () => stops.forEach(stop => stop());
-}
-function strand(el, svg, path, tackA, tackB, firstTime) {
-  const tacks = [tackA, tackB];
-  if (!path) return () => {};
-  const N = 12, P = [], O = [], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let A = null, B = null, rest = 0, raf = 0, still = 0, alive = true, ptr = null, box = null;
-  function anchors() {
-    box = el.getBoundingClientRect();
-    const c = t => { const r = t.getBoundingClientRect(); return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top]; };
-    return [c(tacks[0]), c(tacks[1])];
-  }
-  function draw() {
-    let d = `M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`;
-    for (let i = 1; i < N; i++) d += `Q${P[i][0].toFixed(1)} ${P[i][1].toFixed(1)} ${((P[i][0] + P[i + 1][0]) / 2).toFixed(1)} ${((P[i][1] + P[i + 1][1]) / 2).toFixed(1)}`;
-    path.setAttribute('d', d + `L${P[N][0].toFixed(1)} ${P[N][1].toFixed(1)}`);
-  }
-  function step() {
-    let moved = 0;
-    for (let i = 1; i < N; i++) {
-      const vx = (P[i][0] - O[i][0]) * .975, vy = (P[i][1] - O[i][1]) * .975;
-      O[i] = P[i].slice();
-      P[i][0] += vx;
-      P[i][1] += vy + .03;   // gravity
-      moved += Math.abs(vx) + Math.abs(vy);
-    }
-    if (ptr && ptr.fresh) {   // the pointer brushes the string along the way it is moving
-      for (let i = 1; i < N; i++) {
-        const dx = P[i][0] - ptr.x, dy = P[i][1] - ptr.y, dist = Math.hypot(dx, dy);
-        if (dist < 34) { const k = (1 - dist / 34) * .35; P[i][0] += ptr.vx * k; P[i][1] += ptr.vy * k; moved += 1; }
-      }
-      ptr.fresh = false;
-    }
-    for (let it = 0; it < 24; it++) {
-      P[0] = A.slice(); P[N] = B.slice();
-      for (let i = 0; i < N; i++) {
-        const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, f = (len - rest) / len / 2;
-        if (i > 0) { a[0] += dx * f; a[1] += dy * f; }
-        if (i + 1 < N) { b[0] -= dx * f; b[1] -= dy * f; }
-      }
-    }
-    return moved;
-  }
-  function loop() {
-    raf = 0;
-    if (!alive) return;
-    const moved = step();
-    draw();
-    still = moved < .03 ? still + 1 : 0;
-    if (still < 30) raf = requestAnimationFrame(loop);
-  }
-  const wake = () => { if (!raf && alive && !calm) { still = 0; raf = requestAnimationFrame(loop); } };
-  function setup(settle) {
-    [A, B] = anchors();
-    const span = Math.hypot(B[0] - A[0], B[1] - A[1]);
-    svg.setAttribute('viewBox', `0 0 ${Math.max(1, el.clientWidth)} ${Math.max(1, el.clientHeight)}`);
-    if (!(span > 0)) { path.removeAttribute('d'); return; }
-    rest = span / N;   // pulled taut; gravity still bows it a little between the pins
-    for (let i = 0; i <= N; i++) { const t = i / N; P[i] = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; O[i] = P[i].slice(); }
-    if (settle) for (let k = 0; k < 500; k++) step();
-    draw();
-  }
-  setup(!firstTime);
-  if (firstTime) {   // on the first visit the string appears once both pins are in, then drops into place
-    path.style.opacity = '0';
-    setTimeout(() => { if (!alive) return; path.animate([{opacity: 0}, {opacity: 1}], {duration: 200}); path.style.opacity = ''; wake(); }, 700);
-  }
-  const onMove = e => {
-    if (!box || calm) return;
-    box = el.getBoundingClientRect();   // measured afresh: the page can shift without a scroll or a resize
-    const x = e.clientX - box.left, y = e.clientY - box.top;
-    const near = x > Math.min(A[0], B[0]) - 40 && x < Math.max(A[0], B[0]) + 40 && y > Math.min(A[1], B[1]) - 40 && y < Math.max(A[1], B[1]) + 60;
-    const last = ptr;
-    ptr = {x, y, vx: last ? Math.max(-24, Math.min(24, x - last.x)) : 0, vy: last ? Math.max(-24, Math.min(24, y - last.y)) : 0, fresh: !!last && near};
-    if (near) wake();
-  };
-  const onScroll = () => { box = el.getBoundingClientRect(); };
-  const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = 0; setup(true); });
-  ro.observe(el);
-  addEventListener('pointermove', onMove, {passive: true});
-  addEventListener('scroll', onScroll, {passive: true});
-  return () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove); removeEventListener('scroll', onScroll); };
-}
-
-// Today's puzzles as tickets, used on the home page and the Daily page. Returns a cleanup function.
-// The first time they appear they are pinned up one after the other; later updates only change their words.
-let pinnedBefore = false;
-pages.tickets = function (el) {
-  const c = cloud();
-  if (!c) { el.hidden = true; return () => {}; }
-  const {today, number, pretty, untilTomorrow, launch} = c.dates;
-  let alive = true, timer = 0, unrope = () => {}, roped = false;
-  const label = (game, st) => st && (st.status === 'won' || st.status === 'lost') ? 'See your result' : st && st.status === 'play' ? `Finish today’s ${UNIT[game]}` : `Play today’s ${UNIT[game]}`;
-  const when = day => `${pretty(day, true)}. New puzzles in ${untilTomorrow()}.`;
-  function pinUp() {
-    const F = site.feel, M = window.Motion;
-    if (pinnedBefore || !F || !F.live() || !M) { pinnedBefore = true; return; }
-    pinnedBefore = true;
-    el.querySelectorAll('.ticket').forEach((t, k) => {
-      M.animate(t, {transform: [`translateY(22px) rotate(${k ? 2 : -2}deg)`, 'none'], opacity: [0, 1]}, {type: M.spring, bounce: .3, duration: .7, delay: .08 + k * .1})
-        .then(() => { t.style.removeProperty('transform'); t.style.removeProperty('opacity'); }, () => {});
-      const tack = t.querySelector('.tack');
-      if (tack) M.animate(tack, {transform: ['translateY(-16px) scale(1.6)', 'none'], opacity: [0, 1]}, {type: M.spring, bounce: .5, duration: .5, delay: .38 + k * .1})
-        .then(() => { tack.style.removeProperty('transform'); tack.style.removeProperty('opacity'); }, () => {});
-    });
-  }
-  function draw(status) {
-    const day = today(), n = number(day);
-    if (n < 1) {
-      unrope();
-      unrope = () => {};
-      roped = false;
-      el.innerHTML = `<p class="t-wait">The first daily puzzles come out on ${esc(pretty(launch, true))}.</p>`;
-      return;
-    }
-    if (el.querySelector('.ticket')) {   // already pinned up: just bring the words up to date
-      dailyGames(day).forEach(game => {
-        const t = el.querySelector(`.t-${game}`), st = status && status[game];
-        if (!t) return;
-        const line = t.querySelector('.t-st');
-        line.className = `t-st ${st ? st.status : 'new'}`;
-        line.textContent = statusText(game, st);
-        t.querySelector('.t-go').textContent = label(game, st);
-      });
-      const w = el.querySelector('[data-when]');
-      if (w) w.textContent = when(day);
-      // Tickets left on the page by an earlier start (coming back to the home page, or the page redrawing)
-      // keep their words but lost their string's motion when that start was stopped, so give them it back.
-      if (!roped) { unrope = rope(el); roped = true; }
-      return;
-    }
-    const live = dailyGames(day);
-    el.innerHTML = live.map(game => {
-      const st = status && status[game];
-      return `<a class="ticket t-${game}" href="#${slug(game)}-daily">
-        <i class="tack" aria-hidden="true"></i>
-        <span class="t-info"><span class="t-game">${OF_THE_DAY[game]}</span>
-        <span class="t-st ${st ? st.status : 'new'}">${esc(statusText(game, st))}</span></span>
-        <span class="t-go">${label(game, st)}</span>
-      </a>`;
-    }).join('') + `<svg class="t-string" aria-hidden="true">${'<path/>'.repeat(Math.floor(live.length / 2))}</svg>
-      <p class="t-when"><span data-when>${esc(when(day))}</span> <a href="#leaderboard">Leaderboard</a></p>`;
-    pinUp();
-    unrope();
-    unrope = rope(el);
-    roped = true;
-  }
+// How today's puzzles are going, kept up to date: calls draw(status by game, or null while it isn't known) now, when the
+// player's results arrive and when a new day starts. Returns a cleanup function.
+function follow(draw, tick) {
+  const c = cloud(), {today} = c.dates;
+  let alive = true, day = today();
   async function refresh() {
     draw(null);
     if (!(c.state.user || c.hasStoredSession())) return;
     try {
       await c.load();
       if (!c.state.user) return;
-      const day = today(), out = {};
-      await Promise.all(dailyGames(day).map(async game => { out[game] = (await c.daily.days(game)).find(x => x.day === day) || null; }));
+      const out = {};
+      await Promise.all(dailyGames(day).map(async game => { out[game] = await c.daily.days(game); }));
       if (alive) draw(out);
     } catch (e) {}
   }
   refresh();
-  let lastDay = today();
-  timer = setInterval(() => {
-    if (today() !== lastDay) { lastDay = today(); refresh(); return; }
-    const w = el.querySelector('[data-when]');
-    if (w) w.textContent = when(lastDay);
+  const timer = setInterval(() => {
+    if (today() !== day) { day = today(); refresh(); } else if (tick) tick();
   }, 30000);
-  return () => { alive = false; clearInterval(timer); unrope(); };
+  return () => { alive = false; clearInterval(timer); };
+}
+const of = (status, game, day) => (status && status[game] ? status[game].find(x => x.day === day) || null : null);
+
+// The home page's four blocks: the day's number, and how you did once you've played.
+pages.today = home => {
+  const {today, number, pretty, untilTomorrow} = cloud().dates;
+  const when = home.querySelector('[data-when]');
+  const tick = () => { if (when) when.textContent = `${pretty(today(), true)}. New puzzles in ${untilTomorrow()}.`; };
+  return follow(status => {
+    const day = today(), live = dailyGames(day);
+    home.querySelectorAll('.block').forEach(b => {
+      const game = b.dataset.game, st = of(status, game, day), said = b.querySelector('[data-st]');
+      b.hidden = !live.includes(game);
+      b.classList.toggle('done', !!st && (st.status === 'won' || st.status === 'lost'));
+      said.innerHTML = `<b>No. ${number(day, game)}</b>${st && st.status !== 'new' ? esc(statusText(game, st)) : ''}`;
+    });
+    tick();
+  }, tick);
 };
 
 // The lede over a daily board, and the note in its result.
@@ -250,52 +113,40 @@ pages.daily = {
   mount(root) {
     const c = cloud();
     if (!c) return offline(root);
-    const {today, number, dayOf, pretty} = c.dates;
+    const {today, number, dayOf, pretty, untilTomorrow} = c.dates;
     root.innerHTML = frame('Daily', `
-      <p class="pg-lede">Every day at midnight there’s a new puzzle for each game. If you finish one on the day it comes out, your result goes on the leaderboard, ranked by how few mistakes you made.</p>
-      <div class="tickets" data-ref="tickets"></div>
-      <section class="pg-card" aria-labelledby="pastT">
-        <h2 id="pastT">Earlier puzzles</h2>
-        <p class="pg-small">You can still play these, but only puzzles finished on their own day count on the leaderboard.</p>
-        <div data-ref="past"></div>
-      </section>
-      <p class="pg-small pg-center" data-ref="who"></p>`);
+      <p class="pg-lede">There’s a new puzzle for each game every day at midnight. Finish one on the day it comes out and it counts on the <a href="#leaderboard">leaderboard</a>.</p>
+      <div class="d-bands" data-ref="bands"></div>
+      <p class="d-end"><span data-ref="when"></span> <span data-ref="who"></span></p>`);
     const ref = n => root.querySelector(`[data-ref="${n}"]`);
-    const stop = pages.tickets(ref('tickets'));
-    let alive = true;
-    function past(status) {
-      const live = dailyGames(today());
-      if (!live.length) { ref('past').innerHTML = '<p>None yet.</p>'; return; }
-      ref('past').innerHTML = live.map(game => {
+    const label = (game, st) => st && (st.status === 'won' || st.status === 'lost') ? 'See your result' : st && st.status === 'play' ? `Finish today’s ${UNIT[game]}` : `Play today’s ${UNIT[game]}`;
+    const tick = () => { ref('when').textContent = `The next ones come out in ${untilTomorrow()}.`; };
+    function draw(status) {
+      const day = today();
+      ref('bands').innerHTML = dailyGames(day).map(game => {
+        const st = of(status, game, day), n = number(day, game);
         let cells = '';
-        for (let k = number(today(), game); k >= 1; k--) {
-          const day = dayOf(k, game), x = status && status[game] ? status[game].find(r => r.day === day) : null;
-          const st = x ? x.status : 'new', mark = {won: '✓', lost: '✗', play: '•', new: ''}[st] || '';
-          cells += `<a class="pd ${st}" href="#${slug(game)}-daily-${day}" aria-label="${NAME[game]} daily No. ${k}, ${esc(pretty(day))}, ${esc(statusText(game, x))}"><span>${k}</span><small aria-hidden="true">${mark}</small></a>`;
+        for (let k = n - 1; k >= 1; k--) {
+          const d = dayOf(k, game), x = of(status, game, d);
+          cells += `<a class="pd ${x ? x.status : 'new'}" href="#${slug(game)}-daily-${d}" aria-label="${NAME[game]} daily No. ${k}, ${esc(pretty(d))}, ${esc(statusText(game, x))}">${k}</a>`;
         }
-        return `<h3>${NAME[game]}</h3><div class="pds">${cells}</div>`;
-      }).join('');
+        return `<section class="d-band" data-game="${game}" aria-label="${NAME[game]}">
+          <a class="d-now" href="#${slug(game)}-daily"><span class="t-game">${NAME[game]}</span>
+            <span class="t-row"><span class="btn go">${label(game, st)}</span><span class="t-st">${st && st.status !== 'new' ? esc(statusText(game, st)) : `No. ${n}`}</span></span></a>
+          <div class="d-past">${cells ? `<p>Earlier days</p><div class="pds">${cells}</div>` : '<p>This is the first one.</p>'}</div>
+        </section>`;
+      }).join('') || `<p>The first daily puzzles come out on ${esc(pretty(c.dates.launch, true))}.</p>`;
+      tick();
     }
     function who() {
       const s = c.state;
-      ref('who').innerHTML = !s.user ? 'You can play without an account. <a href="#account">Sign in</a> if you want your name on the leaderboard.'
+      ref('who').innerHTML = !s.user ? 'You can play without an account, but you need to <a href="#account">sign in</a> to have your name on the leaderboard.'
         : s.user.guest ? 'You’re playing as a guest. <a href="#account">Sign in</a> if you want your name on the leaderboard.'
-        : s.name ? `Playing as ${esc(s.name)}. <a href="#account">Your account</a>` : '';
+        : s.name ? `You’re playing as ${esc(s.name)}.` : '';
     }
-    past(null);
+    const stop = follow(draw, tick), off = c.on(who);
     who();
-    const off = c.on(who);
-    (async () => {
-      if (!(c.state.user || c.hasStoredSession())) return;
-      try {
-        await c.load();
-        if (!c.state.user) return;
-        const out = {};
-        await Promise.all(dailyGames(today()).map(async game => { out[game] = await c.daily.days(game); }));
-        if (alive) past(out);
-      } catch (e) {}
-    })();
-    return {destroy() { alive = false; stop(); off(); root.innerHTML = ''; }};
+    return {destroy() { stop(); off(); root.innerHTML = ''; }};
   }
 };
 
@@ -312,26 +163,27 @@ pages.leaderboard = {
     if (day < first) day = first;
     root.innerHTML = frame('Leaderboard', `
       <nav class="lb-tabs" aria-label="Game">${live.map(g => `<a href="#leaderboard-${slug(g)}${opts.day ? '-' + day : ''}" ${g === game ? 'aria-current="page"' : ''}>${NAME[g]}</a>`).join('')}</nav>
-      <section class="pg-card" aria-labelledby="lbDayT">
-        <div class="lb-day">
-          <a class="lb-step" data-ref="prev" aria-label="Day before">‹</a>
+      <div class="lb-cols">
+      <section aria-labelledby="lbDayT">
+        <div class="lb-head">
           <h2 id="lbDayT" data-ref="dayT"></h2>
-          <a class="lb-step" data-ref="next" aria-label="Day after">›</a>
+          <div class="lb-steps"><a class="lb-step" data-ref="prev" aria-label="Day before">${icon('prev') || '‹'}</a><a class="lb-step" data-ref="next" aria-label="Day after">${icon('next') || '›'}</a></div>
         </div>
-        <div data-ref="day"><p class="pg-small">Loading…</p></div>
+        <div data-ref="day"><p>Loading…</p></div>
       </section>
-      <section class="pg-card" aria-labelledby="lbWeekT">
-        <h2 id="lbWeekT" data-ref="weekT"></h2>
-        <div data-ref="week"><p class="pg-small">Loading…</p></div>
+      <section aria-labelledby="lbWeekT">
+        <div class="lb-head"><h2 id="lbWeekT" data-ref="weekT"></h2></div>
+        <div data-ref="week"><p>Loading…</p></div>
       </section>
-      <section class="pg-card" aria-labelledby="lbAllT">
-        <h2 id="lbAllT">All time</h2>
-        <div data-ref="all"><p class="pg-small">Loading…</p></div>
+      <section aria-labelledby="lbAllT">
+        <div class="lb-head"><h2 id="lbAllT">All time</h2></div>
+        <div data-ref="all"><p>Loading…</p></div>
       </section>
-      <p class="pg-small pg-center">Each day, the fewer mistakes you make, the higher you rank, and people with the same number share a place. Each week runs from Monday to Sunday and ranks the most dailies solved first, then the fewest mistakes. Only puzzles finished on their own day count. All time puts perfect solves first, then total solves.</p>`);
+      </div>
+      <p class="lb-end">The day goes to whoever made the fewest mistakes, and ties share a place. A week runs Monday to Sunday and counts how many dailies you solved, then your mistakes. All time counts perfect solves first. A daily only counts on the day it comes out.</p>`);
     const ref = n => root.querySelector(`[data-ref="${n}"]`);
     let alive = true;
-    ref('dayT').textContent = `Daily No.\u00a0${number(day, game)}, ${pretty(day).replace(' ', '\u00a0')}`;
+    ref('dayT').textContent = day === today() ? 'Today' : pretty(day).replace(' ', '\u00a0');
     const mon = mondayOf(day, shift), thisWeek = mon === mondayOf(today(), shift);
     ref('weekT').textContent = thisWeek ? 'This week' : `Week of ${pretty(mon).replace(' ', '\u00a0')}`;
     const step = (el, d, ok) => {
@@ -360,8 +212,10 @@ pages.leaderboard = {
         const playLink = day === today() ? ` <a href="#${slug(game)}-daily">Play today’s ${UNIT[game]}</a>` : '';
         const me = d.me ? `<p class="lb-me">You placed ${ordinal(d.me.place)}${d.me.mistakes ? ` with ${mistakes(d.me.mistakes).toLowerCase()}` : ', without a mistake'}.</p>`
           : c.state.user && c.state.user.guest ? '<p class="lb-me">Guest results aren’t listed. <a href="#account">Sign in</a> to put your name here.</p>' : '';
-        ref('day').innerHTML = `<p class="lb-sum">${d.players} finished, ${d.solved} solved</p>${me}` +
-          (d.top.length ? rows(d.top, r => `<span class="lb-score">${mistakes(r.mistakes)}</span>`) : `<p>No one has solved this one yet.${playLink}</p>`);
+        const no = `No.\u00a0${number(day, game)}`;
+        const sum = d.players === 1 ? `1 person has finished ${no}${d.solved ? ' and solved it' : ''}.` : `${d.players} people have finished ${no}, and ${d.solved} solved it.`;
+        ref('day').innerHTML = me + (d.top.length ? rows(d.top, r => `<span class="lb-score">${mistakes(r.mistakes)}</span>`) : `<p>No one has solved ${no} yet.${playLink}</p>`) +
+          (d.players ? `<p class="lb-sum">${sum}</p>` : '');
       }
       if (a.error) ref('all').innerHTML = `<p>${esc(a.error)}</p>`;
       else {
@@ -379,7 +233,7 @@ pages.account = {
   mount(root) {
     const c = cloud();
     if (!c) return offline(root);
-    root.innerHTML = frame('Account', '<div class="pg-stack" data-ref="body"><div class="pg-card"><p>Loading…</p></div></div>', ' pg-narrow');
+    root.innerHTML = frame('Account', '<div data-ref="body"><p>Loading…</p></div>', ' pg-narrow');
     const body = root.querySelector('[data-ref="body"]');
     let alive = true, sent = null, flash = null, busy = false;
     function takeCallback() {   // just back from a sign-in link
@@ -400,35 +254,35 @@ pages.account = {
         <dialog class="pg-dialog" data-ref="confirm" aria-labelledby="acDelT">
           <h2 id="acDelT">${guest ? 'Delete your guest data?' : 'Delete your account?'}</h2>
           <p>${guest ? 'Your daily results as a guest will be gone for good, and you’ll start again as a new guest.' : 'Your name, daily results and saved progress will be gone for good.'} This can’t be undone.</p>
-          <div class="pg-actions"><button class="btn danger" type="button" data-act="really">Delete it</button><button class="btn" type="button" data-act="keep">${guest ? 'Keep it' : 'Keep my account'}</button></div>
+          <div class="pg-actions"><button class="btn go" type="button" data-act="really">Delete it</button><button class="btn" type="button" data-act="keep">${guest ? 'Keep it' : 'Keep my account'}</button></div>
         </dialog>`;
     function draw() {
       if (!alive) return;
       const s = c.state, f = flash ? `<p class="pg-flash${flash.bad ? ' bad' : ''}" role="status">${esc(flash.text)}</p>` : '';
-      if (!s.ready) { body.innerHTML = '<div class="pg-card"><p>Loading…</p></div>'; return; }
+      if (!s.ready) { body.innerHTML = '<p>Loading…</p>'; return; }
       if (sent) {
-        body.innerHTML = `<div class="pg-card"><h2>Check your email</h2>
+        body.innerHTML = `<div class="pg-block"><h2>Check your email</h2>
           <p>We sent a link to <b>${esc(sent.email)}</b>. Open it to ${sent.kept ? 'confirm your email. Your guest results come with you.' : 'sign in.'}</p>
           <p class="pg-small">It can take a minute to arrive, so check your spam folder too. The link only works once.</p>
           <p><button class="pg-link" type="button" data-act="again">Use a different email</button></p></div>`;
         return;
       }
       if (!s.user) {
-        body.innerHTML = `${f}<div class="pg-card"><h2>Sign in</h2>
+        body.innerHTML = `${f}<div class="pg-block"><h2>Sign in</h2>
           <p>Sign in to keep your progress on all your devices and get your name on the leaderboards. We’ll email you a link, so there’s no password to remember.</p>
           ${signInForm(false)}</div>
-          <p class="pg-small pg-center">You don’t need an account to play. Without one, you play the dailies as a guest and your progress stays in this browser. <a href="privacy.html">How we use your data</a></p>`;
+          <p>You don’t need an account to play. Without one, you play the dailies as a guest and your progress stays in this browser. <a href="privacy.html">How we use your data</a></p>`;
         return;
       }
       if (s.user.guest) {
-        body.innerHTML = `${f}<div class="pg-card"><h2>You’re playing as a guest</h2>
+        body.innerHTML = `${f}<div class="pg-block"><h2>You’re playing as a guest</h2>
           <p>Your daily results are only saved in this browser, and they don’t go on the leaderboard. Add your email and they’ll move to your account, so you can play on any device and see your name on the leaderboard.</p>
           ${signInForm(true)}</div>
-        <p class="pg-small pg-links"><button class="pg-link" type="button" data-act="data">Download guest data</button><button class="pg-link" type="button" data-act="delete">Delete guest data</button><a href="privacy.html">Privacy</a></p>
+        <p class="pg-links"><button class="pg-link" type="button" data-act="data">Download guest data</button><button class="pg-link" type="button" data-act="delete">Delete guest data</button><a href="privacy.html">Privacy</a></p>
         ${confirmDialog(true)}`;
         return;
       }
-      body.innerHTML = `${f}<div class="pg-card"><h2>Your account</h2>
+      body.innerHTML = `${f}<div class="pg-block"><h2>Your account</h2>
           <p>Signed in as <b>${esc(s.user.email)}</b>. Your practice progress is saved to your account.</p>
           <form class="pg-form" data-form="name">
             <label for="acName">Your name on the leaderboard</label>
@@ -437,10 +291,10 @@ pages.account = {
             <p class="pg-err" data-ref="err" role="alert" hidden></p>
           </form>
           <div class="pg-actions"><button class="btn" type="button" data-act="data">Download my data</button><button class="btn" type="button" data-act="out">Sign out</button></div>
-          <p class="pg-small" style="margin-top:14px"><a href="privacy.html">How we use your data</a></p>
+          <p class="pg-small"><a href="privacy.html">How we use your data</a></p>
         </div>
-        <div class="pg-card" data-ref="stats"><h2>Your stats</h2><p class="pg-small">Loading…</p></div>
-        <div class="pg-card pg-danger"><h2>Delete account</h2>
+        <div class="pg-block" data-ref="stats"><h2>Your stats</h2><p class="pg-small">Loading…</p></div>
+        <div class="pg-block"><h2>Delete account</h2>
           <p>This removes your name, your daily results and your saved progress from Corkboard. Progress in this browser stays.</p>
           <button class="btn" type="button" data-act="delete">Delete my account</button>
         </div>
@@ -453,7 +307,7 @@ pages.account = {
       const game = g => {
         const t = s[g], most = Math.max(1, ...t.by_mistakes, t.lost);
         const bar = (label, n, k) => `<li><span>${label}</span><span class="st-bar st-${k}" style="--w:${(n / most).toFixed(3)}">${n}</span></li>`;
-        return `<section class="st-game" aria-label="${NAME[g]}"><h3>${NAME[g]}</h3>
+        return `<section class="st-game" data-game="${g}" aria-label="${NAME[g]}"><h3>${NAME[g]}</h3>
           <dl class="st-nums">
             <div><dt>Played</dt><dd>${t.played}</dd></div>
             <div><dt>Solved</dt><dd>${t.played ? Math.round(100 * t.solved / t.played) : 0}%</dd></div>

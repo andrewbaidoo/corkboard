@@ -1,7 +1,7 @@
 /* Thread the Needle: nine cards make one thread, and each pair of neighbours makes one word (flag, pole, star: flagpole,
    polestar). The first card is threaded already; the player adds the rest one at a time. Built on games/kit.js.
    Any card that makes a word with the end of the thread goes on, even when it leads nowhere, and only one order uses all
-   nine cards. A card that makes no word costs a pin, and so does each card taken back off with Unpick.
+   nine cards. A card that makes no word is a mistake, and so is each card taken back off with Unpick.
    Each puzzle lists the words in thread order, then every other pair among its nine cards that makes a word: the wrong
    turns the game has to accept. tools/thread_check.py checks there is one thread and no wrong turn runs too deep. */
 (() => {
@@ -87,15 +87,15 @@ function board(api) {
     svg.setAttribute('viewBox', `0 0 ${B.width} ${B.height}`);
     svg.setAttribute('width', B.width);
     svg.setAttribute('height', B.height);
-    const y = s => box[s].t + 10, segs = [];
+    const y = s => box[s].t + 15, segs = [];
     for (let s = 0; s < g.k; s++) {
       const a = box[s], first = s === 0;
-      segs.push(`M${(a.l + (first ? 7 : 0)).toFixed(1)} ${y(s).toFixed(1)}H${a.r.toFixed(1)}`);   // across the card
+      segs.push(`M${(a.l + (first ? 12 : 0)).toFixed(1)} ${y(s).toFixed(1)}H${a.r.toFixed(1)}`);   // across the card
       if (s + 1 >= g.k) break;
       const b = box[s + 1];
       if (Math.abs(b.t - a.t) < 4) {
         const mx = (a.r + b.l) / 2;
-        segs.push(`M${a.r.toFixed(1)} ${y(s).toFixed(1)}Q${mx.toFixed(1)} ${(y(s) + 7).toFixed(1)} ${b.l.toFixed(1)} ${y(s + 1).toFixed(1)}`);
+        segs.push(`M${a.r.toFixed(1)} ${y(s).toFixed(1)}Q${mx.toFixed(1)} ${(y(s) + 6).toFixed(1)} ${b.l.toFixed(1)} ${y(s + 1).toFixed(1)}`);
       } else {
         const gap = (a.b + b.t) / 2, R = B.width + 7, L = -7;
         segs.push(`M${a.r.toFixed(1)} ${y(s).toFixed(1)}C${(R + 3).toFixed(1)} ${y(s).toFixed(1)} ${R.toFixed(1)} ${gap.toFixed(1)} ${(B.width - 12).toFixed(1)} ${gap.toFixed(1)}` +
@@ -105,8 +105,8 @@ function board(api) {
     const e = box[g.k - 1], more = g.k < cards.length, wrapNext = more && box[g.k] && Math.abs(box[g.k].t - e.t) > 4;
     const nx = e.r + (wrapNext && !limp ? 2 : 3), ny = y(g.k - 1), turn = limp ? 38 : wrapNext ? 90 : 0;
     svg.innerHTML = segs.map((d, n) => `<path class="tn-s${n >= grow && grow > -1 ? ' tn-grow' : ''}" d="${d}"/>`).join('') +
-      `<circle class="tn-knot" cx="${(box[0].l + 7).toFixed(1)}" cy="${y(0).toFixed(1)}" r="3"/>` +
-      (more ? `<g class="tn-needle" transform="translate(${nx.toFixed(1)} ${ny.toFixed(1)}) rotate(${turn})"><path class="tn-shaft" d="M-1 0H23L27 .1"/><path class="tn-shine" d="M8 -.6H21"/><ellipse cx="3.6" cy="0" rx="2.6" ry="1.05"/></g>` : '');
+      `<circle class="tn-knot" cx="${(box[0].l + 12).toFixed(1)}" cy="${y(0).toFixed(1)}" r="5"/>` +
+      (more ? `<g class="tn-needle" transform="translate(${nx.toFixed(1)} ${ny.toFixed(1)}) rotate(${turn})"><path d="M-3 0C-3-3-1-3.4 3-3.3C18-2.9 33-1.5 46 0 33 1.5 18 2.9 3 3.3-1 3.4-3 3-3 0Z"/><ellipse cx="4.6" cy="0" rx="4" ry="1.2"/></g>` : '');
     if (grow > -1 && !api.reduced()) svg.querySelectorAll('.tn-grow').forEach((p, n) => {
       const len = p.getTotalLength();
       p.animate([{strokeDasharray: `${len} ${len}`, strokeDashoffset: len}, {strokeDasharray: `${len} ${len}`, strokeDashoffset: 0}], {duration: 380, delay: n * 120, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'backwards'});
@@ -283,7 +283,7 @@ function board(api) {
       api.busy = false;
       api.save();
     },
-    // When the pins run out: any wrong turn comes off, then the true thread runs out to the end.
+    // After the fourth mistake: any wrong turn comes off, then the true thread runs out to the end.
     async reveal() {
       const g = api.g, ws = truth();
       if (!ws) return;
@@ -292,11 +292,12 @@ function board(api) {
       while (g.k < ws.length && api.alive()) { await add(ws[g.k], 'reveal'); await api.wait(360); }
     },
     parade: () => [...api.board.querySelectorAll('.tn-card')],
+    part: () => api.g.k / api.g.order.length,   // how far the needle in the name has got
     picture() {
       const ws = truth() || api.g.order.slice(0, api.g.k);
       return `<ol class="tn-chain" aria-label="The thread">${ws.map((w, n) => `<li><b>${w}</b>${n + 1 < ws.length ? `<small>${said(w, ws[n + 1])}</small>` : ''}</li>`).join('')}</ol>`;
     },
-    // Four picks to a row: yellow for a card that stayed on, orange for one that came back off, white for a card that made no word.
+    // Four picks to a row: yellow for a card that stayed on, orange for one that came back off, an outline for a card that made no word.
     rows() { const out = [], gs = api.g.guesses; for (let n = 0; n < gs.length; n += 4) out.push(gs.slice(n, n + 4)); return out; },
     cells: row => row.map(([, s]) => (s === 1 ? 'gk-l1' : s === 2 ? 'gk-l3' : 'gk-miss'))
   };
@@ -310,15 +311,15 @@ site.games['thread-the-needle'] = K.make({
       <ul>
         <li>The first card is threaded already. Tap the card you think comes next, then press <b>Thread</b>.</li>
         <li>If it makes a word with the end of the thread, it goes on, right or wrong. Only one order uses all nine cards, so a wrong turn leaves you with cards that won’t join.</li>
-        <li>A card that doesn’t make a word costs a pin. <b>Unpick</b> takes the last card off again, and every card you take off costs a pin too.</li>
-        <li>Lose all four pins and the thread snaps.</li>
+        <li>A card that doesn’t make a word is a mistake. <b>Unpick</b> takes the last card off again, and that counts as a mistake too.</li>
+        <li>Four mistakes and the thread snaps.</li>
       </ul>
       <ol class="tn-chain tn-eg" aria-hidden="true"><li><b>Dog</b><small>doghouse</small></li><li><b>House</b><small>household</small></li><li><b>Hold</b></li></ol>`,
   stamp: 'Threaded', done: 'threaded', see: 'See the thread', lost: 'The thread snapped',
   lostText: name => `${name} snapped this time. Here’s how the thread runs.`,
-  rowsLabel: 'Your picks in order, four to a row: yellow for a card that stayed on the thread, orange for one you unpicked, white for a card that made no word',
+  rowsLabel: 'Your picks in order, four to a row: yellow for a card that stayed on the thread, orange for one you unpicked, an outline for a card that made no word',
   emoji: c => (c === 'gk-l1' ? '🟨' : c === 'gk-l3' ? '🟧' : '⬜'),
-  controls: [['shuffle', 'Shuffle', 'shuffle'], ['unpick', 'Unpick', 'undo'], ['submit', 'Thread', null, true]],
+  controls: [['shuffle', 'Shuffle'], ['unpick', 'Unpick'], ['submit', 'Thread', true]],
   fresh, valid, settle, board
 });
 })();

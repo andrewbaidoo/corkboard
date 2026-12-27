@@ -16,7 +16,7 @@ const setPref = (name, on) => { const [key] = KEYS[name]; try { localStorage.set
 
 // Pressing. iPhones only show :active when the page listens for touches, so listen.
 const PRESS = 'button,a[href],[role=button]';
-const KEYCAP = '.btn,.rh-btn,.kn-btn,.gk-btn,.rh-chip,.kn-chip,.gk-chip,.menu .pill,.ticket';
+const KEYCAP = '.btn,.rh-btn,.kn-btn,.gk-btn,.rh-chip,.kn-chip,.gk-chip,.menu .pill,.block,.set,.d-now';
 const HOLD = 90;   // ms: the shortest a press shows, so a quick tap still reads as one
 let down = null, since = 0, pend = null, timer = 0;
 const release = el => el.classList.remove('down');
@@ -58,9 +58,9 @@ addEventListener('blur', up);
 // Vibration, on phones that can do it (Android).
 const coarse = matchMedia('(pointer: coarse)');
 const vibrates = () => typeof navigator.vibrate === 'function' && coarse.matches;
-// Every solved group lands with a thump, a little heavier each time, and its two tacks tick in after it. When a case is
-// closed the four bands tick in turn, the stamp comes down with a heavy thud and a little trill, and the result card
-// ticks once per row as it fills.
+// Every solved group lands with a thump, a little heavier each time, and two ticks after it. When a puzzle is solved the
+// groups tick in turn, the words come down with a heavy thud and a little trill, and the result card ticks once per row
+// as it fills.
 const BUZZ = {press: 7, pick: 10, unpick: 6, wrong: 80,
   solve: o => [20 + 4 * Math.min(4, Math.max(1, o.n || 1)), 70, 14, 60, 14],
   roll: [10, 100, 10, 100, 10, 100, 10],
@@ -181,7 +181,7 @@ function pluck(t, f, peak = .32, damp) {
   s.stop(t + 1.4);
 }
 const G = [392, 493.88, 587.33, 783.99];   // G B D G: each group found rings a little higher
-const pin = (t, lift = 1, peak = .34) => {   // a pin pushed into cork: a short woody knock with a tick on top
+const pin = (t, lift = 1, peak = .34) => {   // a tile going down: a short woody knock with a tick on top
   tone(t, {type: 'triangle', f: 560 * lift, to: 280 * lift, glide: .04, peak, decay: .08});
   tone(t, {f: 300 * lift, to: 150 * lift, glide: .04, peak: peak * .6, decay: .07});
   hiss(t, {f: 3400, q: 1.2, peak: peak * .7, decay: .012});
@@ -196,14 +196,14 @@ const SOUNDS = {
   unpick: t => { tone(t, {type: 'triangle', f: 600, to: 900, glide: .03, peak: .2, decay: .045}); hiss(t, {f: 4500, q: 1.4, peak: .14, decay: .008}); },
   clear: (t, o) => { for (let k = 0; k < Math.min(4, o.n || 1); k++) SOUNDS.unpick(t + k * .045); },
   shuffle: t => { hiss(t, {f: 900, to: 3000, q: .6, peak: .2, attack: .06, decay: .22}); rustle(t, .3, 11, .32); },
-  solve: (t, o) => {   // the string plucked, a brighter note on top, and the two tacks going in
+  solve: (t, o) => {   // a string plucked, a brighter note on top, and two knocks after it
     const f = G[Math.min(3, Math.max(0, (o.n || 1) - 1))];
     pluck(t, f, .4);
     pluck(t + .03, f * 2, .13);
     pin(t + .1, 1.3, .24);
     pin(t + .18, 1.4, .2);
   },
-  roll: t => { for (let k = 0; k < 4; k++) pin(t + k * .11, 1.15 + k * .1, .2); },   // each band's tacks hop in turn
+  roll: t => { for (let k = 0; k < 4; k++) pin(t + k * .11, 1.15 + k * .1, .2); },   // each group hops in turn
   tally: (t, o) => { for (let k = 0; k < Math.min(8, o.n || 4); k++) tone(t + .2 + k * .07, {type: 'triangle', f: 1500 + k * 140, to: 1350 + k * 126, peak: .14, decay: .04}); },
   reveal: t => pluck(t, 196, .3, .992),
   wrong: t => {
@@ -212,11 +212,11 @@ const SOUNDS = {
       tone(t + at, {type: 'triangle', f: 300 * low, to: 170 * low, peak, decay: .1});
       hiss(t + at, {f: 1000 * low, q: 1.5, peak: peak * .8, decay: .02});
     });
-    tone(t + .56, {type: 'triangle', f: 2600, to: 2350, peak: .08, decay: .05});   // the spent pin hits the floor
+    tone(t + .56, {type: 'triangle', f: 2600, to: 2350, peak: .08, decay: .05});   // the dot hits the floor
     tone(t + .69, {type: 'triangle', f: 2500, to: 2300, peak: .04, decay: .04});
   },
   stamp: t => {
-    hiss(t, {f: 1800, kind: 'lowpass', peak: .7, attack: .001, decay: .08});   // the rubber stamp comes down
+    hiss(t, {f: 1800, kind: 'lowpass', peak: .7, attack: .001, decay: .08});   // the words come down
     tone(t, {f: 125, to: 46, glide: .18, peak: .9, decay: .3});
     tone(t, {type: 'triangle', f: 220, to: 110, glide: .1, peak: .35, decay: .15});
     strum(t + .07, [196, 293.66, 392, 493.88, 587.33], .2);
@@ -229,24 +229,22 @@ function play(kind, o = {}) {
 }
 
 // A moment in a game: pick, unpick, clear, shuffle, solve, reveal, wrong, roll, stamp or tally.
-// o.n says which pin or group it was, or how many rows the result card has.
+// o.n says which tile or group it was, or how many rows the result card has.
 site.cue = (kind, o = {}) => { buzz(kind, o); play(kind, o); };
 
 // The footer switches: sound for everyone, vibration only where a phone can buzz.
-const ICONS = {sound: ['volume', 'mute'], buzz: ['vibrate', 'still']};
 const NAMES = {sound: 'Sound', buzz: 'Vibration'};
 function paint() {
   const which = (canBuzz() ? ['sound', 'buzz'] : ['sound']).join(' ');
   document.querySelectorAll('[data-senses]').forEach(box => {
     if (box.dataset.has !== which) {
-      box.innerHTML = which.split(' ').map(n => `<button type="button" data-sense="${n}" aria-label="${NAMES[n]}"></button>`).join('');
+      box.innerHTML = which.split(' ').map(n => `<button type="button" data-sense="${n}"></button>`).join('');
       box.dataset.has = which;
     }
     box.querySelectorAll('[data-sense]').forEach(b => {
       const n = b.dataset.sense, on = pref(n);
       b.setAttribute('aria-pressed', String(on));
-      b.title = `${NAMES[n]} ${on ? 'on' : 'off'}`;
-      b.innerHTML = (site.icon && site.icon(ICONS[n][on ? 0 : 1])) || NAMES[n];
+      b.textContent = `${NAMES[n]} ${on ? 'on' : 'off'}`;
     });
   });
 }

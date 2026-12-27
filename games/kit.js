@@ -1,14 +1,15 @@
 /* The kit the newer games are built on: Thread the Needle and Running Stitch so far.
    It draws what every game has (the title, the puzzle picker, How to play, the mistakes, the buttons, the result card,
-   the puzzle list and the win stamp) and runs saving, moving between puzzles, mistakes, the win and the loss.
+   the puzzle list and the win) and runs saving, moving between puzzles, mistakes, the win and the loss.
    Each game brings its own board: Corkboard.kit.make(def) returns the {title, cases, key, mount} the site registers.
 
    def: {id, title, key, count, unit ('thread'), units ('threads'), cls ('tn'), ofDay ('Thread of the day'), lede, how (HTML),
          stamp ('Threaded'), done ('threaded'), lost ('The thread snapped'), lostText(name), see ('See the thread'),
-         controls: [[act, label, icon, go]], fresh(i, random), valid(x, i), settle(x, i), board(api)}
+         controls: [[act, label, go]], fresh(i, random), valid(x, i), settle(x, i), board(api)}
    def.board(api) returns the game's controller:
      {enter(), draw(info), pick(el), act(name, el), canSubmit(), selected(), submit(), reveal(), picture(), rows(), cells(row)}
-   and may add parade(), resized(), destroy() and controls(live), which sets the state of the game's own buttons.
+   and may add parade(), resized(), destroy(), part(), how far along the game is from 0 to 1, for its name to show, and
+   controls(live), which sets the state of the game's own buttons.
 
    A daily puzzle (opts.daily from the site: {number, today, saveKey, boardHref, load(), guess(words), lede(s), note(s)})
    is checked on the server, which keeps the answers. The controller then also needs fromServer(s, mine), which turns
@@ -26,7 +27,6 @@ const rng = seed => { let s = seed % 2147483647 || 1; return () => (s = s * 1680
 const shuffle = (a, r = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const MAX = 4;   // mistakes before a puzzle is lost
 const TITLES = ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'];
-const INK = '<svg class="gk-defs" aria-hidden="true" focusable="false"><filter id="gk-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="11" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.2 2.75" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter></svg>';
 
 function make(def) {
   const N = def.count, KEY = def.key, unit = def.unit, Unit = cap(def.unit);
@@ -36,33 +36,34 @@ function make(def) {
     if (!s || typeof s !== 'object' || !s.games || typeof s.games !== 'object') return {current: 0, games: {}};
     return {current: Number.isInteger(s.current) ? s.current : 0, games: s.games};
   }
-  const buttons = def.controls.map(([a, label, icon, go]) =>
-    `<button class="gk-btn${go ? ' gk-go' : ''}" data-act="${a}" type="button"${a === 'shuffle' ? '' : ' disabled'}>${icon ? ICON(icon) : ''}${label}</button>`).join('');
-  const TEMPLATE = `
+  const buttons = def.controls.map(([a, label, go]) =>
+    `<button class="gk-btn${go ? ' gk-go' : ''}" data-act="${a}" type="button"${a === 'shuffle' ? '' : ' disabled'}>${label}</button>`).join('');
+  const template = () => `
 <div class="gk ${def.cls}">
   <div class="gk-wrap">
     <header class="gk-top">
-      <div class="gk-title"><h1>${def.title}</h1></div>
+      <div class="gk-title"><h1>${site.names ? site.names.title(def.id) : def.title}</h1></div>
       <nav class="gk-nav" aria-label="${cap(def.units)}">
         <button class="gk-chip" data-act="prev" type="button" aria-label="Previous ${unit}">${ICON('prev', '‹')}</button>
         <button class="gk-chip" data-act="files" type="button">No. 1 ${ICON('down', '▾')}</button>
         <button class="gk-chip" data-act="next" type="button" aria-label="Next ${unit}">${ICON('next', '›')}</button>
       </nav>
-      <button class="gk-chip gk-help" data-act="help" type="button" aria-label="How to play">${ICON('help', '?')}</button>
+      <button class="gk-chip gk-help" data-act="help" type="button">Rules</button>
     </header>
     <p class="gk-lede" data-ref="lede">${def.lede}</p>
     <div class="gk-stage">
       <div class="gk-toast" data-ref="toast" role="status" aria-live="polite"></div>
       <div class="gk-board ${def.cls}-board" data-ref="board" role="group" aria-label="Puzzle board"></div>
       <div class="gk-stamp" data-ref="stamp" aria-hidden="true" hidden><div><b>${def.stamp}</b><small data-ref="stampNo">No. 1</small></div></div>
-      ${INK}
     </div>
-    <div class="gk-mist">Mistakes remaining <span class="gk-sr" data-ref="mleft">${MAX}</span><span class="gk-pins" aria-hidden="true">${'<i></i>'.repeat(MAX)}</span></div>
+    <div class="gk-deck">
+    <div class="gk-mist">Mistakes left <span class="gk-sr" data-ref="mleft">${MAX}</span><span class="gk-pins" aria-hidden="true">${'<i></i>'.repeat(MAX)}</span></div>
     <div class="gk-ctrl" data-ref="play">${buttons}</div>
     <div class="gk-ctrl" data-ref="after" hidden>
       <button class="gk-btn gk-go" data-act="result" type="button">${def.see}</button>
       <button class="gk-btn" data-act="again" type="button">Play again</button>
       <button class="gk-btn" data-act="next" type="button">Next ${unit}</button>
+    </div>
     </div>
   </div>
 
@@ -83,7 +84,7 @@ function make(def) {
       <div data-ref="picture"></div>
       <div class="gk-rows" data-ref="rows" role="img"></div>
       <div class="gk-ctrl">
-        <button class="gk-btn gk-go" data-act="copy" type="button">${ICON('copy')}Copy result</button>
+        <button class="gk-btn gk-go" data-act="copy" type="button">Copy result</button>
         <button class="gk-btn" data-act="next-close" type="button">Next ${unit}</button>
       </div>
       <textarea class="gk-copybox" data-ref="copyBox" rows="6" readonly hidden aria-label="Result to copy"></textarea>
@@ -97,14 +98,14 @@ function make(def) {
       <h2 id="gk-fT">All ${def.units}</h2>
       <p data-ref="tally"></p>
       <div class="gk-files" data-ref="fileGrid"></div>
-      <p class="gk-key"><span>✓ ${def.done}</span><span>✗ unsolved</span><span>• in progress</span></p>
+      <p class="gk-key"><span><i class="won"></i>${def.done}</span><span><i class="lost"></i>not solved</span><span><i class="prog"></i>started</span></p>
     </div>
   </dialog>
 </div>`;
 
   function mount(root, opts = {}) {
     const daily = opts.daily || null;
-    root.innerHTML = TEMPLATE;
+    root.innerHTML = template();
     const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
     const board = ref('board'), toastEl = ref('toast'), stage = root.querySelector('.gk-stage'), stampEl = ref('stamp');
     const pins = [...root.querySelectorAll('.gk-pins i')];
@@ -117,7 +118,8 @@ function make(def) {
     const cue = (kind, o) => { if (site.cue) site.cue(kind, o); };
     // Today's daily goes by the game's "of the day" name; an older one keeps its number.
     const dayName = daily ? (daily.today ? def.ofDay : `Daily No. ${daily.number}`) : '';
-    const label = () => daily ? dayName : `No. ${cur + 1}`;
+    const label = () => daily ? dayName : `${Unit} ${cur + 1}`;
+    const stampSay = () => `${label()}, ${g.mistakes ? `${g.mistakes} mistake${g.mistakes > 1 ? 's' : ''}` : 'no mistakes'}`;
     if (daily) {
       root.querySelector('.gk-nav').outerHTML = `<nav class="gk-nav" aria-label="Daily ${unit}"><a class="gk-chip gk-daychip" href="#daily">${dayName}</a></nav>`;
       ref('after').innerHTML = `<button class="gk-btn gk-go" data-act="result" type="button">See result</button><a class="gk-btn" href="${daily.boardHref}">Leaderboard</a><a class="gk-btn" href="#daily">All dailies</a>`;
@@ -162,11 +164,11 @@ function make(def) {
       if (!cards.length) return;
       const cs = getComputedStyle(cards[0]), base = parseFloat(cs.fontSize), room = cards[0].clientWidth - 10;
       if (!(room > 0)) return;
-      ctx.font = `700 ${base}px ${cs.fontFamily}`;
+      ctx.font = `400 ${base}px ${cs.fontFamily}`;
       cards.forEach(c => {
         const s = c.querySelector('span');
         if (!s) return;
-        const t = s.textContent, w = ctx.measureText(t).width + t.length * base * 0.02;
+        const t = s.textContent, w = ctx.measureText(t).width + t.length * base * 0.01;
         s.style.fontSize = w > room ? Math.max(10, Math.floor(base * room / w * 10) / 10) + 'px' : '';
       });
     }
@@ -190,7 +192,7 @@ function make(def) {
       if (!party && g) {
         stampEl.hidden = g.status !== 'won';
         stampEl.classList.toggle('gk-set', g.status === 'won');
-        ref('stampNo').textContent = `${label()}${g.mistakes ? '' : ' · Perfect'}`;
+        ref('stampNo').textContent = stampSay();
       }
       const was = pinsShown;
       pinsShown = left;
@@ -201,6 +203,7 @@ function make(def) {
         } else if (!p.dataset.falling) p.classList.toggle('gk-gone', k >= left);
       });
       ref('mleft').textContent = String(left);
+      if (site.names && g) site.names.show(root.querySelector('h1'), def.id, {part: ctl.part ? ctl.part() : 0, found: g.found ? g.found.length : 0, mistakes: g.mistakes, status: g.status});
       ref('play').hidden = done;
       ref('after').hidden = !done;
       const live = !!g && !busy && !done;
@@ -221,7 +224,7 @@ function make(def) {
       meta();
     }
     function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
-    // A button wakes up when it's the one to press (Submit when a guess is ready): it springs up, turns red and sends out a ring.
+    // A button wakes up when it's the one to press (Submit when a guess is ready): it springs up and fills in.
     function arm(n = 'submit') {
       const b = act(n);
       if (!b || b.disabled) return;
@@ -231,7 +234,7 @@ function make(def) {
       clearTimeout(armT);
       armT = setTimeout(() => b.classList.remove('gk-armed'), 800);
     }
-    // A wrong guess: the cards shake, a pin falls. True when that was the last pin.
+    // A wrong guess: the cards shake and one of the dots falls. True when that was the last one.
     async function mistake(els = []) {
       g.mistakes++;
       els.forEach(el => el.classList.add('gk-shake'));
@@ -267,8 +270,7 @@ function make(def) {
       lastS = s;
       return s;
     }
-    // The win: the game's pieces pulse in turn and their tacks hop, then the stamp slams on and paper flies.
-    // A tap or a key skips to the end.
+    // The win: the game's pieces pulse in turn, the words land across the board and paper flies. A tap or a key skips to the end.
     function celebrate() {
       return new Promise(done => {
         const anims = [], timers = [];
@@ -292,38 +294,35 @@ function make(def) {
         const skip = () => finish(true);
         party = finish;
         stampEl.classList.remove('gk-set');
-        ref('stampNo').textContent = `${label()}${g.mistakes ? '' : ' · Perfect'}`;
+        ref('stampNo').textContent = stampSay();
         stampEl.hidden = false;
         if (reduced()) {
           anims.push(stampEl.animate([{opacity: 0}, {opacity: 1}], {duration: 250, fill: 'backwards'}));
           cue('stamp');
-          timers.push(setTimeout(finish, 650));
+          timers.push(setTimeout(finish, 900));
           return;
         }
         root.addEventListener('pointerdown', skip, true);
         addEventListener('keydown', skip, true);
         cue('roll');
-        const parts = ctl.parade ? ctl.parade() : [...board.querySelectorAll('.gk-band')];
-        const step = Math.min(110, 440 / Math.max(1, parts.length));
+        const parts = ctl.parade ? ctl.parade() : [...board.querySelectorAll('.gk-band')], step = 440 / Math.max(4, parts.length);
         parts.forEach((b, k) => {
-          anims.push(b.animate([{transform: 'none'}, {transform: 'scale(1.04)', offset: .4}, {transform: 'none'}], {duration: 360, delay: k * step, easing: 'ease-out'}));
-          b.querySelectorAll('.gk-tack').forEach(t => anims.push(t.animate([{transform: 'none'}, {transform: 'translateY(-7px) scale(1.3)', offset: .45}, {transform: 'none'}], {duration: 380, delay: k * step, easing: 'ease-out'})));
+          anims.push(b.animate([{transform: 'none'}, {transform: 'scale(1.025)', offset: .4}, {transform: 'none'}], {duration: 320, delay: k * step, easing: 'ease-out'}));
         });
-        const at = Math.max(560, parts.length * step + 120), land = at + Math.round(380 * .7), base = 'translate(-50%,-50%) rotate(-9deg)';
+        const at = 560, land = at + 200, flat = 'translate(-50%,-50%) rotate(-3deg)';
         anims.push(stampEl.animate([
-          {opacity: 0, transform: 'translate(-50%,-50%) rotate(-17deg) scale(2.4)', easing: 'cubic-bezier(.6,0,.95,.55)'},
-          {opacity: 1, transform: 'translate(-50%,-50%) rotate(-8deg) scale(.92)', offset: .7, easing: 'ease-out'},
-          {transform: 'translate(-50%,-50%) rotate(-9deg) scale(1.03)', offset: .86},
-          {opacity: 1, transform: base}], {duration: 380, delay: at, fill: 'backwards'}));
+          {opacity: 0, transform: 'translate(-50%,-50%) rotate(-9deg) scale(2)', easing: 'cubic-bezier(.6,0,.95,.55)'},
+          {opacity: 1, transform: 'translate(-50%,-50%) rotate(-2.5deg) scale(.95)', offset: .62, easing: 'ease-out'},
+          {opacity: 1, transform: flat}], {duration: 320, delay: at, fill: 'backwards'}));
         timers.push(setTimeout(() => {
-          anims.push(stage.animate([{transform: 'none'}, {transform: 'translateY(5px) scale(.993)'}, {transform: 'translateY(-1px)'}, {transform: 'none'}], {duration: 260, easing: 'ease-out'}));
+          anims.push(stage.animate([{transform: 'none'}, {transform: 'translateY(6px)'}, {transform: 'translateY(-1px)'}, {transform: 'none'}], {duration: 240, easing: 'ease-out'}));
           if (F && F.burst) {
             const r = stampEl.getBoundingClientRect();
-            bits = F.burst(r.left + r.width / 2, r.top + r.height / 2, {n: g.mistakes ? 50 : 72, w: r.width * .7, h: r.height * .5, ring: 240});
+            bits = F.burst(r.left + r.width / 2, r.top + r.height / 2, {n: g.mistakes ? 50 : 72, w: r.width * .8, h: r.height * .5});
           }
           cue('stamp');
         }, land));
-        timers.push(setTimeout(finish, land + 950));
+        timers.push(setTimeout(finish, land + 1150));
       });
     }
     async function win(s) {
@@ -370,7 +369,7 @@ function make(def) {
       const rows = ctl.rows();
       ref('rows').innerHTML = rows.map(r => `<div>${ctl.cells(r).map(c => `<i class="${c}"></i>`).join('')}</div>`).join('');
       ref('rows').setAttribute('aria-label', def.rowsLabel);
-      act('copy').innerHTML = `${ICON('copy')}Copy result`;
+      act('copy').innerHTML = `Copy result`;
       ref('copyBox').hidden = true;
       show(resD);
       if (fresh && won) {
@@ -379,7 +378,7 @@ function make(def) {
       }
     }
     async function copy(btn) {
-      const text = `${def.title} ${daily ? `· Daily No. ${daily.number}` : `No. ${cur + 1}`}\n` + ctl.rows().map(r => ctl.cells(r).map(def.emoji).join('')).join('\n');
+      const text = `${def.title}${daily ? `, daily No. ${daily.number}` : ` No. ${cur + 1}`}\n` + ctl.rows().map(r => ctl.cells(r).map(def.emoji).join('')).join('\n');
       const box = ref('copyBox');
       let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
@@ -390,7 +389,7 @@ function make(def) {
         try { ok = document.execCommand('copy'); } catch (e) {}
         if (ok) box.hidden = true;
       }
-      btn.innerHTML = ok ? `${ICON('check')}Copied` : 'Copy it from the box';
+      btn.innerHTML = ok ? `Copied` : 'Copy it from the box';
     }
     function openFiles() {
       if (daily) return;
@@ -399,9 +398,8 @@ function make(def) {
         const x = store.games[i + 1];
         const st = !x ? 'new' : x.status === 'won' ? 'won' : x.status === 'lost' ? 'lost' : Array.isArray(x.guesses) && x.guesses.length ? 'prog' : 'new';
         if (st === 'won') solved++;
-        const mark = {won: '✓', lost: '✗', prog: '•', new: ''}[st];
         const said = {won: def.done, lost: 'unsolved', prog: 'in progress', new: 'not started'}[st];
-        return `<button type="button" class="gk-file ${st}${i === cur ? ' cur' : ''}" data-i="${i}" aria-label="${Unit} ${i + 1}, ${said}"><span>${i + 1}</span><small aria-hidden="true">${mark}</small></button>`;
+        return `<button type="button" class="gk-file ${st}${i === cur ? ' cur' : ''}" data-i="${i}" aria-label="${Unit} ${i + 1}, ${said}"><span>${i + 1}</span></button>`;
       }).join('');
       ref('tally').textContent = `${solved} of ${N} ${def.units} ${def.done}.`;
       show(filesD);

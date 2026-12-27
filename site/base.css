@@ -1,146 +1,159 @@
 /* Corkboard's look, shared by every page.
-   IDEA    a modern pinboard: calm cork, crisp paper cards, and red pins and string as the only ornament
-   COLOUR  cork ground, paper and ink; pin red for pins, string and play; canary, sky, coral and lilac for groups
-   TYPE    Archivo in three widths: wide and heavy for titles, normal for text, narrow capitals for card words
-   SHAPE   tiles 8px, panels 14px, dialogs 18px, buttons round; a short shadow for tiles and a soft lift for panels
-   PRESS   buttons sit on a solid edge and sink into it when pressed; tiles and icons dip; both spring back on release.
-           site/press.js adds .down while anything is held, and keeps it a moment after a quick tap so the press always shows */
+   IDEA    each game owns a colour and fills the page with it. Black type, white tiles, and what you've solved turns black
+   COLOUR  yellow Hoodwink, orange Knot, blue Thread the Needle, pink Running Stitch. In the dark the page goes black and
+           the colour moves into the letters. --bg is the page, --fg what's written on it, --game the game you're in
+   TYPE    Special Gothic Condensed for names, titles and the words on tiles; Special Gothic for everything you read
+   SHAPE   flat. Corners 4px, no shadows. The names of the games are drawings (tools/make_names.py, site/names.js)
+   PRESS   whatever you hold shrinks a little and springs back. site/press.js adds .down while anything is held, and keeps
+           it a moment after a quick tap so the press always shows */
 :root{color-scheme:light dark;
-  --cork:light-dark(#d0b088,#2d241b);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='d' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.38 0 0 0 0 0.24 0 0 0 0 0.11 3.2 0 0 0 -1.9'/%3E%3C/filter%3E%3Cfilter id='l' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.96 0 0 0 0 0.88 0 3 0 0 -1.85'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23d)' opacity='0.5'/%3E%3Crect width='256' height='256' filter='url(%23l)' opacity='0.42'/%3E%3C/svg%3E");
-  --ink:light-dark(#22190f,#f2e9db);--ink-2:light-dark(#4a3928,#cdbfae);--line:light-dark(rgba(34,25,15,.15),rgba(242,233,219,.13));
-  --paper:light-dark(#fffdf9,#f1e9dc);--pi:#22190f;--pi-2:#6b5844;--pi-line:rgba(34,25,15,.14);
-  --sel:light-dark(#22190f,#0f0b08);--sel-ink:#fff6e8;
-  --red:#c8302a;--red-hi:#d63c35;--red-ink:#a3231e;--rule:#e06a5f;
-  --l1:light-dark(#f4d267,#e6c45b);--l2:light-dark(#a8cdf1,#92bbe2);--l3:light-dark(#f4a689,#e39176);--l4:light-dark(#c3aef2,#aa96e2);
-  --frost:light-dark(rgba(255,251,245,.82),rgba(38,30,23,.84));
-  --sans:"Archivo","Archivo Fallback",system-ui,sans-serif;--narrow:68%;
-  --pin:radial-gradient(circle at 36% 32%,#ffa497 0 17%,var(--red) 38%);
-  --pin-drop:0 1.5px 0 rgba(0,0,0,.26),0 3px 4px -2px rgba(0,0,0,.4);
-  --tile:0 1px 1px light-dark(rgba(60,38,16,.16),rgba(0,0,0,.34)),0 2px 6px -2px light-dark(rgba(60,38,16,.34),rgba(0,0,0,.5));
-  --lift:0 1px 2px light-dark(rgba(60,38,16,.14),rgba(0,0,0,.3)),0 12px 28px -14px light-dark(rgba(60,38,16,.5),rgba(0,0,0,.7));
-  --raised:0 2px 2px light-dark(rgba(60,38,16,.18),rgba(0,0,0,.34)),0 10px 18px -8px light-dark(rgba(60,38,16,.62),rgba(0,0,0,.78));
-  --red-edge:#8e1e19;--paper-edge:light-dark(#d3c0a3,#bfa98a);--ink-edge:light-dark(#22190f,#a8916f);
-  --bar:70px;
+  --yellow:#ffc800;--orange:#ff5c35;--blue:#7fb0ff;--pink:#ffb0d0;
+  --bg:light-dark(#fff,#000);--fg:light-dark(#000,#fff);
+  --soft:color-mix(in srgb,var(--fg) 74%,transparent);--faint:color-mix(in srgb,var(--fg) 13%,transparent);
+  --tile:light-dark(#fff,#262626);--solid:light-dark(#000,#fff);--solid-fg:light-dark(#fff,#000);
+  --l1:#ffd02b;--l2:#8fc0ff;--l3:#ff9a5c;--l4:#cfaeff;
+  --text:"Special Gothic","Special Gothic Fallback",system-ui,sans-serif;
+  --big:"Special Gothic Condensed","Special Gothic Condensed Fallback","Arial Narrow",sans-serif;
+  --r:4px;--bar:64px;--edge:clamp(16px,2vw,28px);
   --spring:linear(0,0.043 3.6%,0.143 7.1%,0.268 10.7%,0.396 14.3%,0.519 17.9%,0.627 21.4%,0.720 25.0%,0.794 28.6%,0.854 32.1%,0.900 35.7%,0.935 39.3%,0.960 42.9%,0.977 46.4%,0.989 50.0%,0.997 53.6%,1.002 57.1%,1.005 60.7%,1.006 64.3%,1.006 67.9%,1.006 71.4%,1.005 75.0%,1.004 78.6%,1.003 82.1%,1.003 85.7%,1.002 89.3%,1.002 92.9%,1.001 96.4%,1);
-  --spring-pop:linear(0,0.066 3.6%,0.217 7.1%,0.398 10.7%,0.580 14.3%,0.738 17.9%,0.865 21.4%,0.956 25.0%,1.017 28.6%,1.051 32.1%,1.066 35.7%,1.067 39.3%,1.059 42.9%,1.048 46.4%,1.035 50.0%,1.024 53.6%,1.014 57.1%,1.006 60.7%,1.001 64.3%,0.998 67.9%,0.996 71.4%,0.995 75.0%,0.996 78.6%,0.996 82.1%,0.997 85.7%,0.998 89.3%,0.999 92.9%,0.999 96.4%,1);
   --spring-press:linear(0,0.079 3.6%,0.268 7.1%,0.501 10.7%,0.730 14.3%,0.921 17.9%,1.060 21.4%,1.143 25.0%,1.177 28.6%,1.173 32.1%,1.145 35.7%,1.105 39.3%,1.063 42.9%,1.026 46.4%,0.997 50.0%,0.979 53.6%,0.970 57.1%,0.968 60.7%,0.972 64.3%,0.978 67.9%,0.986 71.4%,0.993 75.0%,0.999 78.6%,1.003 82.1%,1.005 85.7%,1.006 89.3%,1.005 92.9%,1.004 96.4%,1);
-  --press:translate .46s var(--spring-press),scale .46s var(--spring-press),box-shadow .46s var(--spring-press);
-  --press-in:translate .06s ease-out,scale .06s ease-out,box-shadow .06s ease-out;
-  --dip-in:translate .46s var(--spring-press),scale .06s ease-out,box-shadow .46s var(--spring-press)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='d' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3.2 0 0 0 -1.9'/%3E%3C/filter%3E%3Cfilter id='l' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.93 0 0 0 0 0.82 0 3 0 0 -1.9'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23d)' opacity='0.55'/%3E%3Crect width='256' height='256' filter='url(%23l)' opacity='0.11'/%3E%3C/svg%3E")}}
+  --press:scale .46s var(--spring-press);--press-in:scale .06s ease-out}
 :root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark;--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='d' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3.2 0 0 0 -1.9'/%3E%3C/filter%3E%3Cfilter id='l' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.93 0 0 0 0 0.82 0 3 0 0 -1.9'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23d)' opacity='0.55'/%3E%3Crect width='256' height='256' filter='url(%23l)' opacity='0.11'/%3E%3C/svg%3E")}
+:root[data-theme=dark]{color-scheme:dark}
+@media (max-width:699px){:root{--bar:56px}}
+/* The game on show: its colour floods the page (or, in the dark, the letters). */
+[data-game=red-herring]{--game:var(--yellow)}
+[data-game=knot]{--game:var(--orange)}
+[data-game=thread-the-needle]{--game:var(--blue)}
+[data-game=running-stitch]{--game:var(--pink)}
+:root[data-game]{--bg:light-dark(var(--game),#000)}
+
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:calc(var(--bar) + 16px);-webkit-text-size-adjust:100%}
-body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--grain),var(--cork);color:var(--ink);font:400 16px/1.55 var(--sans);font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:clip}
-button,input,textarea,select{font:inherit}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:500 17px/1.45 var(--text);font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:clip}
+h1,h2,h3{font:400 1em/1 var(--big);text-wrap:balance}
+button,input,textarea,select{font:inherit;color:inherit}
 a,button,[role=button]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-::selection{background:color-mix(in srgb,var(--red) 28%,transparent)}
-:is(a,button,input,textarea,select,[tabindex]):focus-visible{outline:3px solid var(--red);outline-offset:2px}
+::selection{background:var(--fg);color:var(--bg)}
+:is(a,button,input,textarea,select,[tabindex]):focus-visible{outline:3px solid var(--fg);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-
-/* Header: a frosted pill floating over the cork */
-.bar{position:sticky;top:10px;z-index:20;width:min(1160px,calc(100% - 2 * max(10px,2vw)));margin:10px auto 0;padding:0 7px 0 18px;border:1px solid var(--line);border-radius:999px;background:var(--frost);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);box-shadow:0 1px 1px light-dark(rgba(60,38,16,.06),rgba(0,0,0,.3)),0 14px 34px -20px light-dark(rgba(60,38,16,.6),rgba(0,0,0,.9));color:var(--ink);view-transition-name:bar}
-.bar-in{height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.brand{display:inline-flex;align-items:center;gap:9px;min-height:44px;color:inherit;text-decoration:none;font:800 semi-expanded 21px/1 var(--sans);letter-spacing:-.02em}
-.brand svg{width:22px;height:22px;flex:none}
-.brand{transition:var(--now,var(--press))}
-.brand:is(:active,.down){scale:.96;--now:var(--press-in)}
-.menu{display:flex;align-items:center;gap:2px}
-.menu a{display:inline-flex;flex:none;align-items:center;min-height:44px;padding:0 13px;border-radius:999px;color:inherit;text-decoration:none;font-size:15.5px;font-weight:600;white-space:nowrap;transition:background-color .15s,var(--now,var(--press))}
-.menu a:not(.pill):is(:active,.down){scale:.93;--now:var(--press-in)}
-.menu a:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
-.menu a[aria-current=page]{text-decoration:underline 2px var(--red);text-underline-offset:8px}
-.menu .pill{--ring:0 0 transparent;margin-left:6px;padding:0 18px;background:var(--red);color:#fff;box-shadow:0 3px 0 var(--red-edge),var(--ring)}
-.menu .pill:hover{background:var(--red-hi)}
-.menu .pill[aria-current=page]{--ring:inset 0 0 0 2px rgba(255,255,255,.6);text-decoration:none}
-.menu .pill:is(:active,.down){translate:0 2px;box-shadow:0 1px 0 var(--red-edge),var(--ring);--now:var(--press-in)}
-.menu .pl{flex:none}
-/* The Play button opens a list of the games */
-.pm{position:relative;display:inline-flex}
-.menu button.pill{display:inline-flex;flex:none;align-items:center;gap:5px;min-height:44px;padding:0 14px 0 18px;border:0;border-radius:999px;font:inherit;font-size:15.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background-color .15s,var(--now,var(--press))}
-.menu button.pill.on{--ring:inset 0 0 0 2px rgba(255,255,255,.6)}
-.pm-caret{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:rotate .2s}
-[aria-expanded=true]>.pm-caret{rotate:180deg}
-.pm-list{position:absolute;right:0;top:calc(100% + 10px);z-index:40;display:flex;flex-direction:column;gap:2px;width:300px;padding:8px;border-radius:18px;background:var(--paper);color:var(--pi);text-align:left;box-shadow:0 0 0 1px var(--pi-line),var(--lift)}
-.pm-list[hidden]{display:none}
-.pm-list a,.menu .pm-list a{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:0;padding:10px 14px;border-radius:12px;color:inherit;text-decoration:none;white-space:normal;font-size:15px;font-weight:500;line-height:1.3}
-.pm-list a b{font-size:16.5px;font-weight:700}
-.pm-list a span{color:var(--pi-2)}
-.pm-list a:hover,.menu .pm-list a:hover{background:color-mix(in srgb,var(--pi) 8%,transparent)}
-.pm-list a[aria-current=page],.menu .pm-list a[aria-current=page]{text-decoration:none;background:color-mix(in srgb,var(--l1) 55%,transparent)}
-.pm-foot{display:flex;gap:2px;margin-top:4px;padding-top:6px;border-top:1px solid var(--pi-line)}
-.pm-foot[hidden]{display:none}
-.pm-list .pm-foot a,.menu .pm-list .pm-foot a{flex:1 1 0;align-items:center;font-weight:700;text-align:center}
-.pm-list a:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
-.pm-up .pm-list{top:auto;bottom:calc(100% + 12px);right:auto;left:50%;translate:-50% 0}
-@media (max-width:460px){.bar .pm-list{position:fixed;top:72px;left:8px;right:8px;width:auto}.menu button.pill{margin-left:4px;padding:0 10px 0 13px;font-size:15px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .offline [data-online]{display:none!important}
-@media (max-width:900px){.menu .wider{display:none}}
-@media (max-width:700px){.menu .wide{display:none}}
-@media (max-width:600px){.menu .pl{display:none}.menu .pill{padding:0 15px}}
-@media (max-width:460px){.bar{width:calc(100% - 16px);margin-top:8px;top:8px;padding:0 5px 0 12px}.bar-in{gap:6px}.bar .brand{gap:7px;font-size:18px}.bar .brand svg{width:18px;height:18px}.menu .pill{margin-left:4px;padding:0 11px;font-size:15px}}
-@media (max-width:380px){.bar .brand span{display:none}.bar .brand svg{width:24px;height:24px}}
 
-/* Footer: a quiet line on the cork */
-.foot{padding:0 max(16px,4vw);border-top:1px solid var(--line);color:var(--ink)}
-.foot-in{max-width:1120px;margin:0 auto;padding:24px 0 30px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 28px}
-.foot .brand{font-size:19px}
-.foot nav{display:flex;flex-wrap:wrap;gap:0 18px}
-.foot nav a{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:500;text-decoration:none}
-.foot nav a:hover{text-decoration:underline;text-underline-offset:4px}
-.foot p{flex-basis:100%;margin:0;color:var(--ink-2);font-size:14px}
-.oops{max-width:40ch;margin:72px auto;padding:0 16px;text-align:center;font-weight:500}
+/* Header */
+.bar{position:relative;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;height:var(--bar);padding:0 var(--edge)}
+.brand{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:none;font:400 36px/1 var(--big)}
+.menu{display:flex;align-items:center;gap:4px}
+.menu>a:not(.pill){display:inline-flex;align-items:center;min-height:44px;padding:0 11px;color:inherit;font-weight:600;text-decoration:none;white-space:nowrap}
+.menu>a:not(.pill):hover,.menu>a[aria-current=page]{text-decoration:underline 3px;text-underline-offset:7px}
+.menu .pill{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin:0 4px;padding:0 13px 0 15px;text-decoration:none;border:0;border-radius:var(--r);background:var(--solid);color:var(--solid-fg);font-weight:600;cursor:pointer;transition:var(--now,var(--press))}
+.menu .acct{padding-right:0}
+.menu .acct.in{justify-content:center;min-width:44px;padding:0;font:400 28px/1 var(--big);text-decoration:none}
+.menu .acct.in b{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r);font-weight:400;box-shadow:inset 0 0 0 2px currentColor}
+.menu .acct.in[aria-current=page] b{background:var(--solid);color:var(--solid-fg)}
+.caret{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:3;transition:rotate .2s}
+[aria-expanded=true]>.caret{rotate:180deg}
+@media (max-width:860px){.menu>a.wide{display:none}}
+@media (max-width:699px){.brand{font-size:31px}}
+@media (max-width:340px){.menu .acct:not(.in){display:none}}
+/* The Play button opens the four games, each a bar of its colour */
+.pm{position:relative}
+.pm-list{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:350px;border:3px solid var(--fg);border-radius:var(--r);background:var(--bg);overflow:hidden}
+.pm-list[hidden]{display:none}
+.pm-list a{display:block;padding:11px 16px 12px;color:inherit;text-decoration:none}
+.pm-list a b{display:block;font:400 32px/1 var(--big)}
+.pm-list a span{font-size:15px}
+.pm-list a[data-game]{background:var(--game);color:#000}
+@media (hover:hover){.pm-list a[data-game]:hover{background:#000;color:var(--game)}}
+.pm-list a[data-game][aria-current=page]{background:#000;color:var(--game)}
+.pm-foot{display:flex}
+.pm-foot[hidden]{display:none}
+.pm-foot a{flex:1 1 0;padding:12px 16px;font-weight:600}
+.pm-foot a:hover,.pm-foot a[aria-current=page]{text-decoration:underline 3px;text-underline-offset:5px}
+.pm-list a:focus-visible{outline-offset:-5px}
+.pm-list a[data-game]:focus-visible{outline-color:#000}
+.pm-list a[data-game]:is(:hover,[aria-current=page]):focus-visible{outline-color:var(--game)}
+@media (max-width:699px){.pm{position:static}.pm-list{top:100%;left:0;width:auto;border-width:3px 0;border-radius:0}}
+.pm-away{position:fixed;inset:0;z-index:19;display:none;background:rgba(0,0,0,.62)}
+.choosing .pm-away{display:block;animation:dim .14s}
+.choosing .bar{background:var(--bg)}
+@keyframes dim{from{opacity:0}}
 
-/* Parts used everywhere */
-.btn{--edge:var(--ink-edge);display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 26px;border:1.5px solid var(--pi);border-radius:999px;background:var(--paper);color:var(--pi);font-size:17px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;box-shadow:0 4px 0 var(--edge);transition:background-color .15s,border-color .15s,opacity .15s,var(--now,var(--press))}
-.btn:hover{background:#fff}
-.btn.go{--edge:var(--red-edge);background:var(--red);border-color:var(--red);color:#fff}
-.btn.go:hover{background:var(--red-hi);border-color:var(--red-hi)}
-.btn:is(:active,.down):not(:disabled),.btn:disabled{translate:0 3px;box-shadow:0 1px 0 var(--edge)}
-.btn:is(:active,.down):not(:disabled){--now:var(--press-in)}
-.btn:disabled{opacity:.55;cursor:default}
-.tack{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--pin);box-shadow:var(--pin-drop)}
-.l1{background:var(--l1)}
-.l2{background:var(--l2)}
-.l3{background:var(--l3)}
-.l4{background:var(--l4)}
-.ico{width:1.2em;height:1.2em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.22em}
-
-/* Theme switch in the footer: follow the device, or keep it light or dark */
-.switches{display:flex;flex-wrap:wrap;gap:8px}
-.theme{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+/* Footer */
+.foot{padding:44px var(--edge) 26px;font-size:16px}
+.foot-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 40px}
+.foot nav{display:flex;flex-wrap:wrap;gap:0 20px}
+.foot nav a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:none}
+.foot nav a:hover{text-decoration:underline 2px;text-underline-offset:5px}
+.foot p{flex-basis:100%;margin:0;color:var(--soft);font-size:15px}
+.switches{display:flex;flex-wrap:wrap;gap:0 26px}
+.theme{display:inline-flex;gap:14px}
 .theme:empty{display:none}
-.theme button{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:none;color:var(--ink-2);cursor:pointer;transition:background-color .15s,color .15s,var(--now,var(--press))}
-.theme button:hover{color:var(--ink)}
-.theme button:is([aria-checked=true],[aria-pressed=true]){background:var(--paper);color:var(--pi);box-shadow:var(--tile)}
-.theme button:is(:active,.down){scale:.86;--now:var(--press-in)}
-/* Bursts of paper scraps and pins (Corkboard.feel.burst), for a solved group and a closed case */
-.fx-bits{position:fixed;inset:0;z-index:40;overflow:hidden;pointer-events:none;perspective:600px}
-.fx-bit{position:absolute;margin:-8px 0 0 -5px;border-radius:2px;box-shadow:0 1px 0 rgba(0,0,0,.18)}
-.fx-pin{border-radius:50%;background:var(--pin)}
-.fx-ring{position:absolute;border:3px solid var(--red);border-radius:50%;opacity:0}
+.theme button{position:relative;min-height:44px;padding:0;border:0;background:none;color:var(--soft);cursor:pointer}
+.theme button:hover{color:var(--fg)}
+.theme button[aria-checked=true]{color:var(--fg);text-decoration:underline 2px;text-underline-offset:5px}
+[data-senses] button{color:var(--fg)}
+.oops{max-width:40ch;margin:72px auto;padding:0 16px;text-align:center}
+
+/* Buttons: an outline, or solid for the one that matters */
+.btn,.rh-btn,.kn-btn,.gk-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border:2px solid var(--fg);border-radius:var(--r);background:none;color:var(--fg);font-size:17px;font-weight:600;line-height:1.1;text-align:center;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .12s,color .12s,opacity .12s,var(--now,var(--press))}
+@media (hover:hover){:is(.btn,.rh-btn,.kn-btn,.gk-btn):hover:not(:disabled){background:var(--fg);color:var(--bg)}}
+:is(.btn.go,.rh-btn.rh-go,.kn-btn.kn-go,.gk-btn.gk-go):not(:disabled){border-color:var(--solid);background:var(--solid);color:var(--solid-fg)}
+@media (hover:hover){:is(.btn.go,.rh-btn.rh-go,.kn-btn.kn-go,.gk-btn.gk-go):hover:not(:disabled){background:var(--solid);color:var(--solid-fg);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--solid)}}
+:is(.btn,.rh-btn,.kn-btn,.gk-btn):disabled{opacity:.38;cursor:default}
+:is(.btn,.rh-btn,.kn-btn,.gk-btn,.pill,.rh-chip,.kn-chip,.gk-chip,.rh-file,.kn-file,.gk-file,.rh-x,.kn-x,.gk-x,.pd):is(:active,.down):not(:disabled){scale:.94;--now:var(--press-in)}
+.ico{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:3}
+.l1{background:var(--l1)}.l2{background:var(--l2)}.l3{background:var(--l3)}.l4{background:var(--l4)}
+
 /* iPhone ticks (site/press.js): an invisible label over the whole button, wired to a hidden switch that the tap flips */
-.btn,.rh-chip,.kn-chip,.theme button{position:relative}
 .tick{position:absolute;inset:0;z-index:5;border-radius:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .tick input{position:absolute;width:1px;height:1px;margin:0;visibility:hidden}
 :disabled>.tick{pointer-events:none}
-.theme .ico{width:18px;height:18px}
 
-/* Dialogs rise into place and fade back out; the page behind them blurs */
-dialog{opacity:0;transform:translateY(14px) scale(.97);transition:opacity .18s ease,transform .18s ease,overlay .18s allow-discrete,display .18s allow-discrete}
-dialog[open]{opacity:1;transform:none;transition:opacity .22s ease,transform .5s var(--spring),overlay .22s allow-discrete,display .22s allow-discrete}
-@starting-style{dialog[open]{opacity:0;transform:translateY(14px) scale(.97)}}
-dialog::backdrop{opacity:0;transition:opacity .22s ease,overlay .22s allow-discrete,display .22s allow-discrete}
+/* Paper thrown up when a puzzle is solved (Corkboard.feel.burst) */
+.fx-bits{position:fixed;inset:0;z-index:40;overflow:hidden;pointer-events:none}
+.fx-bit{position:absolute;margin:-8px 0 0 -6px}
+
+/* The names of the games. The font size is the size of the letters. */
+.nm{display:flex;flex-wrap:wrap;gap:.08em .22em;margin:0;line-height:0;--under:var(--game);--hi:#fff}
+.nm svg{height:.79em;width:auto;flex:none;overflow:visible;fill:currentColor}
+.nm .white,.nm .needle{fill:#fff}
+.nm .pupil{fill:#000;transform:translate(calc(var(--px,2.4) * 1px),calc(var(--py,1.6) * 1px));transition:transform .16s ease-out}
+.nm .shut{fill:none;stroke:var(--hi);stroke-width:4.4;stroke-linecap:round}
+.nm .open,.nm .shut{transform-box:fill-box;transform-origin:50% 60%;transition:transform .13s,opacity .13s}
+.nm .e1 .shut,.nm .e2 .open{opacity:0}
+.nm .e2 .open{transform:scaleY(.1)}
+.nm.wink .e1 .open{opacity:0;transform:scaleY(.1)}
+.nm.wink .e1 .shut{opacity:1}
+.nm.wide .e2 .open{opacity:1;transform:none}
+.nm.wide .e2 .shut{opacity:0}
+.nm .rope,.nm .gap,.nm .untied{fill:none;stroke:currentColor;stroke-width:8.6}
+.nm .gap{stroke:var(--under);stroke-width:13.6}
+.nm .tie{rotate:calc(var(--turn,0) * 120deg);transition:rotate .7s var(--spring),opacity .2s}
+.nm .untied{opacity:0;transition:opacity .2s}
+.nm.loose .tie{opacity:0}
+.nm.loose .untied{opacity:1}
+.nm .th{fill:none;stroke:#fff;stroke-width:4.6;stroke-linecap:round}
+.nm .slot{fill:var(--under)}
+.nm .needle.off,.nm .tail,.nm .w2 .lead{display:none}
+.nm .sew{fill:none;stroke:var(--hi);stroke-width:3.3;stroke-dasharray:6.6 5.4;transition:opacity .2s}
+.nm .sew.off{opacity:0}
+.nm.run .sew path{animation:sew .5s linear infinite}
+@keyframes sew{to{stroke-dashoffset:-12}}
+
+/* Dialogs come up from below. The page behind them goes dark. */
+dialog{--bg:light-dark(#fff,#1f1f1f);width:min(480px,calc(100vw - 24px));max-height:calc(100vh - 24px);max-height:calc(100svh - 24px);padding:0;border:0;border-radius:var(--r);background:var(--bg);color:var(--fg);overflow:auto;overscroll-behavior:contain;opacity:0;translate:0 28px;transition:opacity .14s,translate .14s,overlay .14s allow-discrete,display .14s allow-discrete}
+dialog[open]{opacity:1;translate:0 0;transition:opacity .14s,translate .42s var(--spring),overlay .14s allow-discrete,display .14s allow-discrete}
+@starting-style{dialog[open]{opacity:0;translate:0 28px}}
+dialog::backdrop{background:rgba(0,0,0,.62);opacity:0;transition:opacity .14s,overlay .14s allow-discrete,display .14s allow-discrete}
 dialog[open]::backdrop{opacity:1}
 @starting-style{dialog[open]::backdrop{opacity:0}}
 
-/* Moving between pages: the old page lifts away and the new one settles in; the header stays put */
-::view-transition-old(root){animation:vt-out .16s ease-in both}
-::view-transition-new(root){animation:vt-in .38s cubic-bezier(.2,.75,.25,1) both}
-@keyframes vt-out{to{opacity:0;transform:translateY(-8px)}}
-@keyframes vt-in{from{opacity:0;transform:translateY(12px)}}
-.theme-switch::view-transition-old(root),.theme-switch::view-transition-new(root){animation:none;mix-blend-mode:normal}
-.theme-switch .bar{view-transition-name:none}
+/* From the home page, a game's block grows until it is the page, and its name moves up to become the title (index.html
+   sets the block's edges). The old page stays put underneath. */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-group(name){animation-duration:.44s;animation-timing-function:cubic-bezier(.3,.7,.1,1)}
+::view-transition-old(name),::view-transition-new(name){animation:none;width:auto;height:100%;mix-blend-mode:normal}
+::view-transition-old(name){opacity:0}
 @media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}

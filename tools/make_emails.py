@@ -12,19 +12,18 @@ def page(title, lede, button, note):
     return f'''<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head>
-<body style="margin:0;padding:0;background:#d0b088;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#d0b088;">
-<tr><td align="center" style="padding:28px 12px;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:460px;">
-    <tr><td style="padding:0 6px 14px;font:bold 22px/1.2 {FONT};color:#22190f;letter-spacing:-.3px;"><span style="color:#c8302a;">&#9679;</span>&nbsp;Corkboard</td></tr>
-    <tr><td style="background:#fffdf9;border-radius:14px;padding:28px 26px 26px;font:16px/1.55 {FONT};color:#22190f;box-shadow:0 12px 28px -14px rgba(60,38,16,.5);">
-      <h1 style="margin:0 0 10px;font:bold 22px/1.25 {FONT};color:#22190f;">{title}</h1>
-      <p style="margin:0 0 22px;">{lede}</p>
-      <p style="margin:0 0 22px;"><a href="{{{{ .ConfirmationURL }}}}" style="display:inline-block;background:#c8302a;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 26px;border-radius:999px;">{button}</a></p>
-      <p style="margin:0;font-size:13px;line-height:1.5;color:#6b5844;">{note}</p>
+<body style="margin:0;padding:0;background:#ffffff;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#ffffff;">
+<tr><td align="center" style="padding:24px 12px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:480px;">
+    <tr><td style="background:#ffc800;padding:26px 26px 28px;font:17px/1.5 {FONT};color:#000000;">
+      <p style="margin:0 0 34px;font:bold 17px/1.2 {FONT};color:#000000;">Corkboard</p>
+      <h1 style="margin:0 0 12px;font:bold 34px/1.05 {FONT};letter-spacing:-1px;color:#000000;">{title}</h1>
+      <p style="margin:0 0 26px;">{lede}</p>
+      <p style="margin:0;"><a href="{{{{ .ConfirmationURL }}}}" style="display:inline-block;background:#000000;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 26px;border-radius:4px;">{button}</a></p>
     </td></tr>
+    <tr><td style="padding:16px 26px 0;font:14px/1.5 {FONT};color:#444444;">{note} <a href="https://corkboard.games/" style="color:#444444;">corkboard.games</a></td></tr>
   </table>
-  <p style="margin:16px 0 0;font:12px/1.4 {FONT};color:#4a3928;"><a href="https://corkboard.games/" style="color:#4a3928;">corkboard.games</a></p>
 </td></tr>
 </table>
 </body>

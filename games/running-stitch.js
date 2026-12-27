@@ -52,7 +52,7 @@ function board(api) {
   const group = k => (daily ? D[k] : P[api.cur][k]);
   function band(k) {
     const [name, words] = group(k);
-    return `<div class="gk-band gk-l${k + 1}${k === fresh ? ' gk-fresh' : ''}" role="group" aria-label="${api.esc(name)}: ${words.join(', ')}"><svg class="gk-thread" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3Q50 13 100 3"/></svg><i class="gk-tack" aria-hidden="true"></i><i class="gk-tack gk-r" aria-hidden="true"></i><b>${api.esc(name)}</b><span>${words.join(' <i class="rs-dash" aria-hidden="true"></i> ')}</span></div>`;
+    return `<div class="gk-band gk-l${k + 1}${k === fresh ? ' gk-fresh' : ''}" role="group" aria-label="${api.esc(name)}: ${words.join(', ')}"><b>${api.esc(name)}</b><span>${words.join(' <i class="rs-dash" aria-hidden="true"></i> ')}</span></div>`;
   }
   function draw() {
     const g = api.g;
@@ -63,7 +63,7 @@ function board(api) {
     if (fresh > -1 && api.F) api.F.land(api.board.querySelector('.gk-fresh'), api.stage);
     fresh = -1;
   }
-  // The pins on picked cards show the order they were picked in.
+  // A picked card shows its place in the order.
   function number() {
     api.board.querySelectorAll('.rs-card').forEach(c => {
       const n = sel.indexOf(c.dataset.w);
@@ -211,10 +211,10 @@ site.games['running-stitch'] = K.make({
   lede: 'Find the four groups, and pick each one in order. Either end can go first.',
   how: `<p>Sixteen cards make four groups of four, and each group has its own order, such as smallest to biggest or first to last. In one group the order comes from the words themselves, like a word ladder that changes one letter at a time.</p>
       <ul>
-        <li>Tap the four cards of a group in order, then press <b>Submit</b>. The pins show the order you picked.</li>
+        <li>Tap the four cards of a group in order, then press <b>Submit</b>. The numbers show the order you picked.</li>
         <li>Either direction counts, so smallest first and biggest first are both right.</li>
         <li>Some cards look as if they could go in two groups. Each one belongs to just one.</li>
-        <li>You have four pins, and each wrong guess costs one. <b>One away</b> means three of your four belong together, and <b>Right four, wrong order</b> means you have the group but not its order.</li>
+        <li>Four mistakes and it comes apart. <b>One away</b> means three of your four belong together, and <b>Right four, wrong order</b> means you have the group but not its order.</li>
       </ul>
       <p>For example, SECOND, MINUTE, HOUR and DAY are lengths of time, shortest first.</p>
       <div class="gk-band gk-l2 rs-eg" aria-hidden="true"><b>Lengths of time, shortest first</b><span>Second <i class="rs-dash"></i> Minute <i class="rs-dash"></i> Hour <i class="rs-dash"></i> Day</span></div>`,
@@ -222,7 +222,7 @@ site.games['running-stitch'] = K.make({
   lostText: name => `${name} came apart this time. Here are the four groups in order.`,
   rowsLabel: 'Your guesses, one row per guess, coloured by group; a guess with the right four in the wrong order is marked',
   emoji: c => ({'gk-l1': '🟨', 'gk-l2': '🟦', 'gk-l3': '🟧', 'gk-l4': '🟪', 'rs-swap': '🔀'}[c] || '⬜'),
-  controls: [['shuffle', 'Shuffle', 'shuffle'], ['deselect', 'Deselect all'], ['submit', 'Submit', null, true]],
+  controls: [['shuffle', 'Shuffle'], ['deselect', 'Deselect all'], ['submit', 'Submit', true]],
   fresh, valid, settle, board
 });
 })();

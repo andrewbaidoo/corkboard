@@ -4,7 +4,7 @@ A small website of original word puzzles:
 
 - **Hoodwink**: sort sixteen words into four hidden groups of four, while decoy words that seem to fit two groups try to lead you astray.
 - **Knot**: twelve cards hide four groups of four joined in a loop, so four cards belong to two groups.
-- **Thread the Needle**: nine cards make one thread, and each pair of neighbours makes one word. Any card that makes a word goes on, so a wrong turn can strand you, and taking cards back off costs pins. It has 10 practice threads and a new thread every day.
+- **Thread the Needle**: nine cards make one thread, and each pair of neighbours makes one word. Any card that makes a word goes on, so a wrong turn can strand you, and taking a card back off counts as a mistake. It has 10 practice threads and a new thread every day.
 - **Running Stitch**: sixteen cards in four groups of four, and each group has to be picked in its order, either way round. One group in every puzzle is ordered by wordplay. It has 10 practice puzzles and a new puzzle every day.
 
 It is a static site: plain HTML, CSS and JavaScript with no build step, so any static host can serve it.
@@ -14,26 +14,26 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | Path | What it is |
 | --- | --- |
 | `index.html` | The site: header, home page, footer and the page switching (`#hoodwink`, `#hoodwink-7`, `#knot`, `#knot-3`, `#hoodwink-daily`, `#knot-daily-2026-12-20`, `#thread-the-needle-daily`, `#running-stitch-daily`, `#daily`, `#leaderboard`, `#account`). The Play button opens a list of every game. |
-| `games/red-herring.js` | The Hoodwink game and its 40 puzzles. The file names and the ID `red-herring` date from when it was called Red Herring. |
-| `games/red-herring.css` | Styles for Hoodwink. |
+| `games/red-herring.js` | The Hoodwink game and its 40 puzzles. The file name and the ID `red-herring` date from when it was called Red Herring. |
 | `games/knot.js` | The Knot game and its 20 puzzles. |
-| `games/knot.css` | Styles for Knot. |
-| `games/kit.js`, `games/kit.css` | What the newer games share: the title and puzzle picker, How to play, mistakes, buttons, the result card, the puzzle list, the win stamp, saving and moving between puzzles. Each game brings only its board. |
-| `games/thread-the-needle.js`, `.css` | Thread the Needle and its 10 threads, each with every other pair of its cards that makes a word, and its daily mode. |
-| `games/running-stitch.js`, `.css` | Running Stitch and its 10 puzzles, and its daily mode. |
+| `games/kit.js` | What the newer games share: the title and puzzle picker, the rules, mistakes, buttons, the result card, the puzzle list, the win, saving and moving between puzzles. Each game brings only its board. |
+| `games/thread-the-needle.js` | Thread the Needle and its 10 threads, each with every other pair of its cards that makes a word, and its daily mode. |
+| `games/running-stitch.js` | Running Stitch and its 10 puzzles, and its daily mode. |
+| `games/games.css` | Styles for every board. |
+| `site/base.css` | The look, explained at the top of the file: each game's colour, light and dark, type, the header and footer, buttons, dialogs, the drawn names and the move from the home page into a game. |
+| `site/home.css` | The home page: today's four blocks and the older sets under them. |
+| `site/names.js` | Makes the drawn names move: the eye that follows you, the knot that turns, the thread and the stitches. |
+| `site/pages.js`, `site/pages.css` | The Daily, Leaderboard and Account pages, and how today's puzzles went on the home page. |
 | `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key, the launch date, and the day each newer game's dailies began. |
-| `site/base.css` | The shared look: colours, the cork texture, type, the header and footer, buttons and pins. |
-| `site/home.css` | The home page: the archive posters, the workshop notes and the call to play. |
-| `site/pages.js`, `site/pages.css` | The Daily, Leaderboard and Account pages, and today's tickets on the home page. |
-| `site/feel.js` | The springy movements the games share: cards gliding, solved groups landing, spent pins falling. Built on Motion; does nothing with reduced motion. |
-| `site/icons.js` | The interface icons, shapes from Lucide (ISC licence). |
-| `site/press.js` | How pressing feels: buttons sink into their edge and spring back, a light buzz on Android phones, and optional sounds made with Web Audio. The footer switches for sound (off until turned on) and vibration live here. |
+| `site/feel.js` | The springy movements the games share: tiles gliding, solved groups landing, a mistake falling away, paper at the end. Built on Motion; does nothing with reduced motion. |
+| `site/press.js` | How pressing feels: whatever you hold shrinks a little and springs back, a light buzz on Android phones, a tick on iPhones, and sounds made with Web Audio. The footer switches for sound and vibration live here. Both are on until a player turns them off. |
+| `site/icons.js` | The four arrows and crosses the games use. |
 | `.github/workflows/keep-awake.yml` | A daily read of both leaderboards, so the free Supabase database never pauses for lack of activity. A failed read means the database is down, and GitHub emails the owner. Each run also switches the job back on, so GitHub never turns it off after 60 quiet days. |
 | `site/vendor/` | The Supabase client library (MIT licence), loaded only when a page needs it, and a small build of Motion (MIT licence) with only its animate, spring and stagger. |
-| `fonts/` | Archivo, one variable font file used in three widths, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares it; the licence sits beside the files. |
+| `fonts/` | Special Gothic and Special Gothic Condensed One, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares them; the licence sits beside the files. |
 | `privacy.html` | What the site keeps about players, who handles it, and how to download or delete it. |
 | `supabase/` | The database: `schema.sql`, tests that run it on a local Postgres, and the sign-in email templates in `emails/`. |
-| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Hoodwink's wordplay groups; `python3 tools/thread_check.py games/thread-the-needle.js` confirms every thread runs only one way and no wrong turn runs too deep; `python3 tools/running_stitch_check.py games/running-stitch.js` confirms every Running Stitch puzzle splits only one way. `tools/make_emails.py` writes the email templates. |
+| `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Hoodwink's wordplay groups; `python3 tools/thread_check.py games/thread-the-needle.js` confirms every thread runs only one way and no wrong turn runs too deep; `python3 tools/running_stitch_check.py games/running-stitch.js` confirms every Running Stitch puzzle splits only one way. `tools/make_emails.py` writes the email templates. `python3 tools/make_names.py index.html` draws the games' names into the home page (it needs fonttools, brotli and uharfbuzz); every other page copies them from there. |
 | `favicon.svg`, `apple-touch-icon.png`, `icon-*.png`, `manifest.webmanifest` | Browser tab and home-screen icons, and the details that let visitors add Corkboard to their home screen as an app. |
 | `social.png` | Preview image shown when the link is shared. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
@@ -58,10 +58,13 @@ Then open http://localhost:8000.
    `mount` draws the game into `root` and returns `{ go(n), state(), destroy() }`.
    The easiest way is `Corkboard.kit.make(def)` from `games/kit.js`, which supplies all of that and asks the game
    only for its board (see the comment at the top of the kit, Thread the Needle and Running Stitch).
-2. Add `games/<name>.css` with classes prefixed for that game.
-3. In `index.html`, link the CSS and script, add `'<name>'` to `GAMES` (with its link name in `SLUG`, its saved
-   progress key in `KEYS` and its puzzle word in `UNIT`), and give it a place on the home page.
-4. To keep signed-in players' progress for it, add its ID to `GAMES` in `site/cloud.js` and to the check on
+2. Give it a colour at the top of `site/base.css`, and add the styles for its board to `games/games.css`, with
+   classes prefixed for that game.
+3. In `index.html`, link the script, add `'<name>'` to `GAMES` (with its link name in `SLUG`, its saved progress
+   key in `KEYS`, and its words in `UNIT` and `NAME`), and give it a block, a line under More puzzles and a row in
+   the Play menu.
+4. Draw its name in `tools/make_names.py`, and say how the drawing moves in `site/names.js`.
+5. To keep signed-in players' progress for it, add its ID to `GAMES` in `site/cloud.js` and to the check on
    `public.saves` in `supabase/schema.sql`, and run that change in the database. Until then its progress stays in
    the browser.
 
