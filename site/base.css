@@ -70,7 +70,9 @@ button,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 .pm-list a span{color:var(--pi-2)}
 .pm-list a:hover,.menu .pm-list a:hover{background:color-mix(in srgb,var(--pi) 8%,transparent)}
 .pm-list a[aria-current=page],.menu .pm-list a[aria-current=page]{text-decoration:none;background:color-mix(in srgb,var(--l1) 55%,transparent)}
-.pm-list .pm-day,.menu .pm-list .pm-day{margin-top:4px;padding-top:12px;border-top:1px solid var(--pi-line);border-radius:0 0 12px 12px;font-weight:700}
+.pm-foot{display:flex;gap:2px;margin-top:4px;padding-top:6px;border-top:1px solid var(--pi-line)}
+.pm-foot[hidden]{display:none}
+.pm-list .pm-foot a,.menu .pm-list .pm-foot a{flex:1 1 0;align-items:center;font-weight:700;text-align:center}
 .pm-list a:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
 .pm-up .pm-list{top:auto;bottom:calc(100% + 12px);right:auto;left:50%;translate:-50% 0}
 @media (max-width:460px){.bar .pm-list{position:fixed;top:72px;left:8px;right:8px;width:auto}.menu button.pill{margin-left:4px;padding:0 10px 0 13px;font-size:15px}}

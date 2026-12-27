@@ -23,7 +23,7 @@
 @media (max-width:700px){.t-string{display:none}}
 .t-info{display:flex;flex-direction:column;gap:4px;flex:1 1 170px}
 /* A narrow ticket puts its button under the name, so both tickets always share one layout */
-@container (max-width:470px){.t-info{flex-basis:100%}}
+@container (max-width:620px){.t-info{flex-basis:100%}}
 .t-game{font:800 semi-expanded 26px/1.08 var(--sans);letter-spacing:-.025em;text-wrap:balance}
 .t-st{color:var(--pi-2);font-size:15px;font-weight:500}
 .t-st.won{color:var(--pi)}

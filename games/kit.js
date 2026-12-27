@@ -71,7 +71,7 @@ function make(def) {
       <button class="gk-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="gk-howT">How to play</h2>
       ${def.how}
-      <p class="gk-small">There are ${N} ${def.units}, and your progress is saved in this browser.</p>
+      <p class="gk-small">There are ${N} ${def.units}. Your progress is saved in this browser${site.cloud ? ', and in your account if you sign in' : ''}.</p>
     </div>
   </dialog>
 

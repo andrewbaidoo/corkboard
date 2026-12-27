@@ -122,7 +122,7 @@ const TEMPLATE = `
       <div class="rh-ex rh-l4"><b>___cake</b><span>Pan, cheese, fish, sponge</span></div>
       <div class="rh-scale" aria-hidden="true"><i class="rh-l1"></i><i class="rh-l2"></i><i class="rh-l3"></i><i class="rh-l4"></i></div>
       <div class="rh-scale-t"><span>Straightforward</span><span>Devious</span></div>
-      <p class="rh-small">There are ${P.length} cases. Your progress is saved in this browser.</p>
+      <p class="rh-small">There are ${P.length} cases. Your progress is saved in this browser${window.Corkboard && window.Corkboard.cloud ? ', and in your account if you sign in' : ''}.</p>
     </div>
   </dialog>
 

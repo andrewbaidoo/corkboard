@@ -110,7 +110,7 @@ const TEMPLATE = `
       </ul>
       <p>In this example, FIRE is a ___ball and an element, WATER is an element and a ___mark, and so on round the loop.</p>
       ${EXAMPLE}
-      <p class="kn-small">The colours just tell the groups apart. There are ${P.length} knots, and your progress is saved in this browser.</p>
+      <p class="kn-small">The colours just tell the groups apart. There are ${P.length} knots. Your progress is saved in this browser${window.Corkboard && window.Corkboard.cloud ? ', and in your account if you sign in' : ''}.</p>
     </div>
   </dialog>
 

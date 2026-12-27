@@ -4,8 +4,8 @@ A small website of original word puzzles:
 
 - **Hoodwink**: sort sixteen words into four hidden groups of four, while decoy words that seem to fit two groups try to lead you astray.
 - **Knot**: twelve cards hide four groups of four joined in a loop, so four cards belong to two groups.
-- **Thread the Needle**: nine cards make one thread, and each pair of neighbours makes one word. Any card that makes a word goes on, so a wrong turn can strand you, and taking cards back off costs pins. It has 10 practice threads so far, with no daily puzzle or leaderboard yet; a signed-in player's progress follows them between devices, as it does for the other two.
-- **Running Stitch**: sixteen cards in four groups of four, and each group has to be picked in its order, either way round. One group in every puzzle is ordered by wordplay. It has 10 practice puzzles so far, and a signed-in player's progress follows them between devices.
+- **Thread the Needle**: nine cards make one thread, and each pair of neighbours makes one word. Any card that makes a word goes on, so a wrong turn can strand you, and taking cards back off costs pins. It has 10 practice threads and a new thread every day.
+- **Running Stitch**: sixteen cards in four groups of four, and each group has to be picked in its order, either way round. One group in every puzzle is ordered by wordplay. It has 10 practice puzzles and a new puzzle every day.
 
 It is a static site: plain HTML, CSS and JavaScript with no build step, so any static host can serve it.
 
@@ -13,15 +13,15 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The site: header, home page, footer and the page switching (`#hoodwink`, `#hoodwink-7`, `#knot`, `#knot-3`, `#hoodwink-daily`, `#knot-daily-2026-12-20`, `#daily`, `#leaderboard`, `#account`). |
+| `index.html` | The site: header, home page, footer and the page switching (`#hoodwink`, `#hoodwink-7`, `#knot`, `#knot-3`, `#hoodwink-daily`, `#knot-daily-2026-12-20`, `#thread-the-needle-daily`, `#running-stitch-daily`, `#daily`, `#leaderboard`, `#account`). The Play button opens a list of every game. |
 | `games/red-herring.js` | The Hoodwink game and its 40 puzzles. The file names and the ID `red-herring` date from when it was called Red Herring. |
 | `games/red-herring.css` | Styles for Hoodwink. |
 | `games/knot.js` | The Knot game and its 20 puzzles. |
 | `games/knot.css` | Styles for Knot. |
 | `games/kit.js`, `games/kit.css` | What the newer games share: the title and puzzle picker, How to play, mistakes, buttons, the result card, the puzzle list, the win stamp, saving and moving between puzzles. Each game brings only its board. |
-| `games/thread-the-needle.js`, `.css` | Thread the Needle and its 10 threads, each with every other pair of its cards that makes a word. |
-| `games/running-stitch.js`, `.css` | Running Stitch and its 10 puzzles. |
-| `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key and the launch date. |
+| `games/thread-the-needle.js`, `.css` | Thread the Needle and its 10 threads, each with every other pair of its cards that makes a word, and its daily mode. |
+| `games/running-stitch.js`, `.css` | Running Stitch and its 10 puzzles, and its daily mode. |
+| `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key, the launch date, and the day each newer game's dailies began. |
 | `site/base.css` | The shared look: colours, the cork texture, type, the header and footer, buttons and pins. |
 | `site/home.css` | The home page: the archive posters, the workshop notes and the call to play. |
 | `site/pages.js`, `site/pages.css` | The Daily, Leaderboard and Account pages, and today's tickets on the home page. |
@@ -75,7 +75,7 @@ Any other static host works too, for example Netlify or Cloudflare Pages: upload
 
 ## Accounts, daily puzzles and leaderboards
 
-A new Hoodwink case and a new Knot come out every day at midnight (the player's own time), the same for
+A new puzzle for each game comes out every day at midnight (the player's own time), the same for
 everyone. Anyone can play them as a guest; signing in with an emailed link puts a name on the leaderboard,
 keeps results on every device, and syncs practice progress. Each day's leaderboard ranks players who
 finished on the day by fewest mistakes, and equal mistakes share a place. The weekly board (Monday to
