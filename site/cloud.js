@@ -13,7 +13,7 @@ const CONFIG = {
   launch: '2026-12-17',   // the day daily puzzle No. 1 went out; keep in step with private.settings in the database
   // Games whose dailies began after the launch, and the day each one's daily No. 1 went out: the first day
   // loaded for it in private.daily_puzzles. Hoodwink and Knot count from the launch.
-  starts: {'thread-the-needle': '2026-12-28', 'running-stitch': '2026-12-28'},
+  starts: {'thread-the-needle': '2026-12-27', 'running-stitch': '2026-12-27'},
   google: true            // Google sign-in: set up in Google Cloud (project corkboard-518015) and Supabase
 };
 const AUTH_KEY = 'sb-jeyvkqwwvushwuhtwcqo-auth-token';

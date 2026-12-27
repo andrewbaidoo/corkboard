@@ -25,7 +25,7 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `site/base.css` | The shared look: colours, the cork texture, type, the header and footer, buttons and pins. |
 | `site/home.css` | The home page: the archive posters, the workshop notes and the call to play. |
 | `site/pages.js`, `site/pages.css` | The Daily, Leaderboard and Account pages, and today's tickets on the home page. |
-| `site/feel.js` | The springy movements both games share: cards gliding, solved groups landing, spent pins falling. Built on Motion; does nothing with reduced motion. |
+| `site/feel.js` | The springy movements the games share: cards gliding, solved groups landing, spent pins falling. Built on Motion; does nothing with reduced motion. |
 | `site/icons.js` | The interface icons, shapes from Lucide (ISC licence). |
 | `site/press.js` | How pressing feels: buttons sink into their edge and spring back, a light buzz on Android phones, and optional sounds made with Web Audio. The footer switches for sound (off until turned on) and vibration live here. |
 | `.github/workflows/keep-awake.yml` | A daily read of both leaderboards, so the free Supabase database never pauses for lack of activity. A failed read means the database is down, and GitHub emails the owner. Each run also switches the job back on, so GitHub never turns it off after 60 quiet days. |
