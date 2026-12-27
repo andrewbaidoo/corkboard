@@ -15,6 +15,8 @@
 .ticket:is(:active,.down){translate:0 1px;box-shadow:var(--tile);--now:var(--press-in)}
 .ticket::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;border-radius:14px 0 0 14px;background:var(--l1)}
 .ticket.t-knot::before{background:var(--l4)}
+.ticket.t-thread-the-needle::before{background:var(--l2)}
+.ticket.t-running-stitch::before{background:var(--l3)}
 .ticket .tack{top:-6px;left:50%;z-index:2;margin-left:-8px}
 .t-string{position:absolute;inset:0;z-index:1;width:100%;height:100%;overflow:visible;pointer-events:none}
 .t-string path{fill:none;stroke:var(--red);stroke-width:1.6;stroke-linecap:round;filter:drop-shadow(0 1.5px 1px rgba(40,20,8,.28))}
@@ -89,6 +91,7 @@
 .lb-tabs a[aria-current]{background:var(--sel);color:var(--sel-ink)}
 .lb-tabs a{transition:background-color .15s,color .15s,var(--now,var(--press))}
 .lb-tabs a:is(:active,.down){scale:.94;--now:var(--press-in)}
+@media (max-width:620px){.lb-tabs{display:grid;grid-template-columns:1fr 1fr;align-self:stretch;border-radius:22px}.lb-tabs a{justify-content:center;padding:0 10px;border-radius:18px;text-align:center}}
 .lb-day{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .lb-day h2{margin:0;text-align:center;font-size:clamp(20px,3.2vw,26px)}
 .lb-step{display:inline-flex;flex:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--pi) 7%,transparent);color:var(--pi);font-size:24px;font-weight:600;line-height:1;text-decoration:none}

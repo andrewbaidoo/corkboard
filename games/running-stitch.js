@@ -46,9 +46,12 @@ function settle(x) {
 
 function board(api) {
   let sel = [], fresh = -1;
-  const P_ = () => P[api.cur];
+  // In a daily the server keeps the groups: each one arrives once it's found, and the rest when the daily is over.
+  const daily = api.daily;
+  let D = null;
+  const group = k => (daily ? D[k] : P[api.cur][k]);
   function band(k) {
-    const [name, words] = P_()[k];
+    const [name, words] = group(k);
     return `<div class="gk-band gk-l${k + 1}${k === fresh ? ' gk-fresh' : ''}" role="group" aria-label="${api.esc(name)}: ${words.join(', ')}"><svg class="gk-thread" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3Q50 13 100 3"/></svg><i class="gk-tack" aria-hidden="true"></i><i class="gk-tack gk-r" aria-hidden="true"></i><b>${api.esc(name)}</b><span>${words.join(' <i class="rs-dash" aria-hidden="true"></i> ')}</span></div>`;
   }
   function draw() {
@@ -70,7 +73,7 @@ function board(api) {
     });
   }
   async function solve(k, how = 'solve') {
-    const g = api.g, words = P_()[k][1];
+    const g = api.g, words = group(k)[1];
     api.board.querySelectorAll('.rs-card').forEach(el => { if (words.includes(el.dataset.w)) el.classList.add('gk-out'); });
     await api.wait(240);
     if (!api.alive()) return;
@@ -82,7 +85,20 @@ function board(api) {
     api.cue(how, {n: g.found.length});
     api.save();
   }
+  const learn = s => {
+    s.solved.forEach(x => { D[x.i] = [x.name, x.words]; });
+    if (s.groups) s.groups.forEach((x, k) => { D[k] = [x.name, x.words]; });
+  };
   return {
+    fromServer(s, mine) {
+      D = [null, null, null, null];
+      learn(s);
+      const loose = mine && mine.length === s.board.length && s.board.every(w => mine.includes(w)) ? mine.slice() : s.board.slice();
+      const g = {order: loose, found: s.solved.map(x => x.i), mistakes: s.mistakes, guesses: s.grid || [], wrong: s.wrong.slice(), status: s.status};
+      if (g.status === 'lost' && D.every(Boolean)) { g.found.push(...[0, 1, 2, 3].filter(k => !g.found.includes(k))); g.order = []; }
+      return g;
+    },
+    keep: () => api.g.order.slice(),
     enter() { sel = []; fresh = -1; },
     draw,
     pick(el) {
@@ -102,6 +118,7 @@ function board(api) {
     canSubmit: () => sel.length === 4,
     selected: () => sel.length,
     async submit() {
+      if (daily) return this.submitDaily();
       const g = api.g, key = keyOf(sel), gs = groupsOf(api.cur);
       if (g.wrong.includes(key)) { api.toast('Already guessed!'); return; }
       api.busy = true;
@@ -129,6 +146,41 @@ function board(api) {
       api.busy = false;
       api.save();
     },
+    // A daily's guess goes to the server, which keys a wrong guess by its four cards, or by their order
+    // (either way round) when they are a group picked out of order.
+    async submitDaily() {
+      const g = api.g, picked = sel.slice(), a = picked.join('|'), b = picked.slice().reverse().join('|');
+      if (g.wrong.includes(picked.slice().sort().join('|')) || g.wrong.includes('order:' + (a < b ? a : b))) { api.toast('Already guessed!'); return; }
+      api.busy = true;
+      const req = api.send(picked);
+      const els = picked.map(w => api.board.querySelector(`.rs-card[data-w="${w}"]`));
+      els.forEach((el, n) => setTimeout(() => el.classList.add('gk-hop'), api.reduced() ? 0 : n * 110));
+      await api.wait(els.length * 110 + 300);
+      if (!api.alive()) return;
+      const s = await req;
+      if (!api.alive()) return;
+      els.forEach(el => el.classList.remove('gk-hop'));
+      if (!s) { api.busy = false; return; }
+      g.wrong = s.wrong.slice();
+      learn(s);
+      if (s.grid) g.guesses = s.grid;
+      if (s.result === 'already') { api.toast('Already guessed!'); api.busy = false; return; }
+      if (s.result === 'correct') {
+        await solve(s.solved[s.solved.length - 1].i);
+        if (!api.alive()) return;
+        if (s.status === 'won') { await api.win(s); return; }
+        if (g.found.length === 3) api.toast('The last four still need putting in order', 2200);
+        api.busy = false;
+        return;
+      }
+      if (s.result === 'order') api.toast('Right four, wrong order', 2200);
+      else if (s.result === 'one_away') api.toast('One away…');
+      await api.mistakeTo(s.mistakes, els);
+      if (!api.alive()) return;
+      if (s.status === 'lost') { sel = []; number(); await api.lose(s); return; }
+      api.busy = false;
+      api.save();
+    },
     async reveal() {
       sel = [];
       number();
@@ -139,11 +191,13 @@ function board(api) {
       }
     },
     picture() {
-      return `<div class="rs-sum">${P_().map(([name, words], k) => `<div class="gk-band gk-l${k + 1}"><b>${api.esc(name)}</b><span>${words.join(' <i class="rs-dash" aria-hidden="true"></i> ')}</span></div>`).join('')}</div>`;
+      return `<div class="rs-sum">${(daily ? D : P[api.cur]).filter(Boolean).map(([name, words], k) => `<div class="gk-band gk-l${k + 1}"><b>${api.esc(name)}</b><span>${words.join(' <i class="rs-dash" aria-hidden="true"></i> ')}</span></div>`).join('')}</div>`;
     },
     rows: () => api.g.guesses,
     // One square per card, in the colour of its group; a guess with the right four in the wrong order gets a mark after it.
+    // A daily's rows come from the server already as groups (0 to 3), with s for that mark.
     cells(guess) {
+      if (daily) return guess.map(c => (c === 's' ? 'rs-swap' : `gk-l${c + 1}`));
       const gs = groupsOf(api.cur), k = gs.findIndex(g => g.every(w => guess.includes(w)));
       const sq = guess.map(w => `gk-l${gs.findIndex(g => g.includes(w)) + 1}`);
       return k > -1 && !inOrder(guess, gs[k]) ? sq.concat('rs-swap') : sq;
@@ -153,7 +207,7 @@ function board(api) {
 
 site.games = site.games || {};
 site.games['running-stitch'] = K.make({
-  id: 'running-stitch', title: 'Running Stitch', key: KEY, count: P.length, unit: 'puzzle', units: 'puzzles', cls: 'rs',
+  id: 'running-stitch', title: 'Running Stitch', key: KEY, count: P.length, unit: 'puzzle', units: 'puzzles', cls: 'rs', ofDay: 'Running Stitch of the day',
   lede: 'Find the four groups, and pick each one in order. Either end can go first.',
   how: `<p>Sixteen cards make four groups of four, and each group has its own order, such as smallest to biggest or first to last. In one group the order comes from the words themselves, like a word ladder that changes one letter at a time.</p>
       <ul>

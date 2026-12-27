@@ -27,6 +27,13 @@
 .mcard.on::after,.tk{content:"";position:absolute;width:11px;height:11px;border-radius:50%;background:var(--pin);box-shadow:var(--pin-drop)}
 .mcard.on::after{top:-5px;left:50%;margin-left:-5.5px}
 .tk{top:-1px;left:7px}
+/* Thread the Needle's mini board: the threaded cards with the red thread along their tops and the needle at its end */
+.mcard.thr{background:var(--l1)}
+.mcard.thr::before{right:-7px;height:2px;background:var(--red);z-index:1}
+.mcard.thr.end::before{right:6px}
+.mcard.thr.end::after{content:"";position:absolute;top:7.5px;right:-15px;width:17px;height:2.5px;border-radius:2px;background:#5c5650;z-index:2}
+/* Running Stitch's: picked cards carry the order they were picked in on their pins */
+.mcard.on[data-n]::after{content:attr(data-n);display:grid;place-items:center;top:-8px;width:17px;height:17px;margin-left:-8.5px;color:#fff;font:800 10px/1 var(--sans)}
 .tk.r{left:auto;right:7px}
 .thread{position:absolute;left:12px;top:2px;width:calc(100% - 24px);height:8px;overflow:visible}
 .thread path{fill:none;stroke:var(--red);stroke-width:1.4;vector-effect:non-scaling-stroke}
@@ -46,10 +53,9 @@
 .progress p{margin:0;color:var(--pi-2);font-size:15px}
 .pitch .btn{margin-top:auto}
 
-/* In the workshop: games still being made, on sticky notes */
+/* Coming soon: games still being made, on sticky notes */
 .workshop{padding-top:0}
-.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
-@media (max-width:760px){.notes{grid-template-columns:minmax(0,1fr)}}
+.notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),340px));gap:22px}
 .note{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:24px 20px 18px;border-radius:4px;color:var(--pi);box-shadow:var(--tile)}
 .note .tack{top:-7px;left:50%;margin-left:-8px}
 .note h3{margin:0 0 6px;font:800 semi-expanded 22px/1.1 var(--sans);letter-spacing:-.02em}

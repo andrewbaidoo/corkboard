@@ -57,6 +57,23 @@ button,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 .menu .pill[aria-current=page]{--ring:inset 0 0 0 2px rgba(255,255,255,.6);text-decoration:none}
 .menu .pill:is(:active,.down){translate:0 2px;box-shadow:0 1px 0 var(--red-edge),var(--ring);--now:var(--press-in)}
 .menu .pl{flex:none}
+/* The Play button opens a list of the games */
+.pm{position:relative;display:inline-flex}
+.menu button.pill{display:inline-flex;flex:none;align-items:center;gap:5px;min-height:44px;padding:0 14px 0 18px;border:0;border-radius:999px;font:inherit;font-size:15.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background-color .15s,var(--now,var(--press))}
+.menu button.pill.on{--ring:inset 0 0 0 2px rgba(255,255,255,.6)}
+.pm-caret{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:rotate .2s}
+[aria-expanded=true]>.pm-caret{rotate:180deg}
+.pm-list{position:absolute;right:0;top:calc(100% + 10px);z-index:40;display:flex;flex-direction:column;gap:2px;width:300px;padding:8px;border-radius:18px;background:var(--paper);color:var(--pi);text-align:left;box-shadow:0 0 0 1px var(--pi-line),var(--lift)}
+.pm-list[hidden]{display:none}
+.pm-list a,.menu .pm-list a{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:0;padding:10px 14px;border-radius:12px;color:inherit;text-decoration:none;white-space:normal;font-size:15px;font-weight:500;line-height:1.3}
+.pm-list a b{font-size:16.5px;font-weight:700}
+.pm-list a span{color:var(--pi-2)}
+.pm-list a:hover,.menu .pm-list a:hover{background:color-mix(in srgb,var(--pi) 8%,transparent)}
+.pm-list a[aria-current=page],.menu .pm-list a[aria-current=page]{text-decoration:none;background:color-mix(in srgb,var(--l1) 55%,transparent)}
+.pm-list .pm-day,.menu .pm-list .pm-day{margin-top:4px;padding-top:12px;border-top:1px solid var(--pi-line);border-radius:0 0 12px 12px;font-weight:700}
+.pm-list a:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
+.pm-up .pm-list{top:auto;bottom:calc(100% + 12px);right:auto;left:50%;translate:-50% 0}
+@media (max-width:460px){.bar .pm-list{position:fixed;top:72px;left:8px;right:8px;width:auto}.menu button.pill{margin-left:4px;padding:0 10px 0 13px;font-size:15px}}
 .offline [data-online]{display:none!important}
 @media (max-width:900px){.menu .wider{display:none}}
 @media (max-width:700px){.menu .wide{display:none}}

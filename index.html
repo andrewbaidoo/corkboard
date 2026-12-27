@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Corkboard Word Games</title>
-<meta name="claude:search" content="Corkboard is a small website of original word puzzle games, styled as a corkboard with index cards, pushpins and red string. Hoodwink asks you to sort sixteen words into four hidden groups of four, with decoy words that seem to fit two groups; Knot hides four groups in twelve cards joined in a loop, so four cards belong to two groups; Thread the Needle chains nine cards so that every neighbouring pair makes one compound word, and backing out of a wrong turn costs pins; Running Stitch hides four groups of four that each have to be picked in their order, one of them ordered by wordplay. A new Hoodwink and a new Knot come out every day with a leaderboard ranked by fewest mistakes; players can play as guests or sign in by email or Google, and the full archive stays free to play. A daily word puzzle site in the spirit of connections-style games.">
-<meta name="description" content="Word puzzles you can play in your browser. There’s a new Hoodwink and a new Knot every day, a leaderboard and every old puzzle to play whenever you like, and now Thread the Needle and Running Stitch too.">
+<meta name="claude:search" content="Corkboard is a small website of original word puzzle games, styled as a corkboard with index cards, pushpins and red string. Hoodwink asks you to sort sixteen words into four hidden groups of four, with decoy words that seem to fit two groups; Knot hides four groups in twelve cards joined in a loop, so four cards belong to two groups; Thread the Needle chains nine cards so that every neighbouring pair makes one compound word, and backing out of a wrong turn costs pins; Running Stitch hides four groups of four that each have to be picked in their order, one of them ordered by wordplay. A new puzzle of each game comes out every day with a leaderboard ranked by fewest mistakes; players can play as guests or sign in by email or Google, and the full archive stays free to play. A daily word puzzle site in the spirit of connections-style games.">
+<meta name="description" content="Hoodwink, Knot, Thread the Needle and Running Stitch are word puzzles you can play in your browser. There’s a new one of each every day, a leaderboard, and every old puzzle to play whenever you like.">
 <link rel="canonical" href="https://corkboard.games/">
 <meta name="theme-color" content="#f6efe4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2a2119" media="(prefers-color-scheme: dark)">
@@ -14,7 +14,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Corkboard">
 <meta property="og:title" content="Corkboard Word Games">
-<meta property="og:description" content="Word puzzles with a new Hoodwink and a new Knot every day, every old one to play whenever you like, and now Thread the Needle and Running Stitch.">
+<meta property="og:description" content="Four word puzzles with a new one of each every day, and every old one to play whenever you like.">
 <meta property="og:url" content="https://corkboard.games/">
 <meta property="og:image" content="https://corkboard.games/social.png">
 <meta property="og:image:width" content="1200">
@@ -43,8 +43,16 @@
     <nav class="menu" aria-label="Site">
       <a class="wide" href="#daily" data-nav="daily" data-online>Daily</a>
       <a class="wider" href="#leaderboard" data-nav="leaderboard" data-online>Leaderboard</a>
-      <a class="pill" href="#hoodwink" data-nav="red-herring"><span class="pl">Play&nbsp;</span>Hoodwink</a>
-      <a class="pill" href="#knot" data-nav="knot"><span class="pl">Play&nbsp;</span>Knot</a>
+      <div class="pm" data-playmenu>
+        <button class="pill" type="button" aria-expanded="false" aria-controls="pmHead" data-nav="play">Play<svg class="pm-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="pm-list" id="pmHead" hidden>
+        <a href="#hoodwink" data-nav="red-herring"><b>Hoodwink</b><span>Sort sixteen words into four groups</span></a>
+        <a href="#knot" data-nav="knot"><b>Knot</b><span>Twelve cards, four groups in a loop</span></a>
+        <a href="#thread-the-needle" data-nav="thread-the-needle"><b>Thread the Needle</b><span>Join nine cards into one chain of words</span></a>
+        <a href="#running-stitch" data-nav="running-stitch"><b>Running Stitch</b><span>Four groups, each picked in order</span></a>
+        <a class="pm-day" href="#daily" data-nav="daily" data-online>Today’s daily puzzles</a>
+        </div>
+      </div>
       <a class="acct" href="#account" data-nav="account" data-acct data-online aria-label="Sign in"></a>
     </nav>
   </div>
@@ -55,7 +63,7 @@
     <div class="inner">
       <div class="intro">
         <h1>Corkboard</h1>
-        <p>Corkboard has four word puzzles. A new Hoodwink and a new Knot come out every day at midnight, and all the old ones are still here to play. Thread the Needle and Running Stitch have ten puzzles each to work through. You don’t need an account.</p>
+        <p>Corkboard has four word puzzles, and a new one of each comes out every day at midnight. All the old ones are still here to play, and you don’t need an account.</p>
       </div>
       <section class="today" aria-labelledby="todayT" data-online>
         <h2 class="sub" id="todayT">Today’s puzzles</h2>
@@ -88,11 +96,39 @@
             <span class="mcard">Earth</span><span class="mcard on">Basket</span>
           </div>
           <div class="pitch">
-            <h2 id="knName">Knot <span class="sticker">New</span></h2>
+            <h2 id="knName">Knot</h2>
             <p>Twelve cards hide four groups of four, linked in a loop. Four of the cards belong to two groups each, so a card you’ve already used can come up again.</p>
             <ul class="facts"><li><b>20</b> knots</li><li><b>4</b> mistakes allowed</li><li><b>4</b> shared cards</li></ul>
             <div class="progress"><div class="squares" data-sq aria-hidden="true"></div><p data-prog>No knots tried yet.</p></div>
             <a class="btn go" data-play href="#knot-1">Play knot 1</a>
+          </div>
+        </article>
+        <article class="poster" data-game="thread-the-needle" aria-labelledby="tnName">
+          <i class="tack tl" aria-hidden="true"></i><i class="tack tr" aria-hidden="true"></i>
+          <div class="mini" aria-hidden="true">
+            <span class="mcard thr">Dog</span><span class="mcard thr">House</span><span class="mcard thr end">Hold</span><span class="mcard">Fire</span>
+            <span class="mcard">Up</span><span class="mcard">Set</span><span class="mcard">Back</span><span class="mcard">Line</span>
+          </div>
+          <div class="pitch">
+            <h2 id="tnName">Thread the Needle <span class="sticker">New</span></h2>
+            <p>Nine cards join up into one long thread, and every pair of neighbours makes a word. Any card that makes a word goes on, so a wrong turn can leave you stuck, and taking cards back off costs you.</p>
+            <ul class="facts"><li><b>10</b> threads</li><li><b>4</b> mistakes allowed</li><li><b>9</b> cards each</li></ul>
+            <div class="progress"><div class="squares" data-sq aria-hidden="true"></div><p data-prog>No threads tried yet.</p></div>
+            <a class="btn go" data-play href="#thread-the-needle-1">Play thread 1</a>
+          </div>
+        </article>
+        <article class="poster" data-game="running-stitch" aria-labelledby="rsName">
+          <i class="tack tl" aria-hidden="true"></i><i class="tack tr" aria-hidden="true"></i>
+          <div class="mini" aria-hidden="true">
+            <div class="mband l2"><svg class="thread" viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M0 3Q50 13 100 3"/></svg><i class="tk"></i><i class="tk r"></i><b>Rainbow, from red</b><span>Red, orange, yellow, green</span></div>
+            <span class="mcard on" data-n="2">Summer</span><span class="mcard">Winter</span><span class="mcard on" data-n="1">Spring</span><span class="mcard on" data-n="3">Autumn</span>
+          </div>
+          <div class="pitch">
+            <h2 id="rsName">Running Stitch <span class="sticker">New</span></h2>
+            <p>Sixteen cards hide four groups of four, and every group has an order, like smallest to biggest. Pick each group’s cards in that order, from either end. In every puzzle one group’s order comes from the words themselves.</p>
+            <ul class="facts"><li><b>10</b> puzzles</li><li><b>4</b> mistakes allowed</li><li>either end first</li></ul>
+            <div class="progress"><div class="squares" data-sq aria-hidden="true"></div><p data-prog>No puzzles tried yet.</p></div>
+            <a class="btn go" data-play href="#running-stitch-1">Play puzzle 1</a>
           </div>
         </article>
       </div>
@@ -101,7 +137,7 @@
 
   <section class="band workshop" aria-labelledby="soonT">
     <div class="inner">
-      <h2 class="sub" id="soonT">More games</h2>
+      <h2 class="sub" id="soonT">Still being made</h2>
       <div class="notes">
         <article class="note l2">
           <i class="tack" aria-hidden="true"></i>
@@ -110,20 +146,6 @@
           <p class="eg">Birds × also a colour → canary</p>
           <span class="stamp">Coming soon</span>
         </article>
-        <article class="note l1">
-          <i class="tack" aria-hidden="true"></i>
-          <h3>Thread the Needle <span class="sticker">New</span></h3>
-          <p>Run one string through every card, so each pair it joins makes one word. A wrong turn costs pins to back out of.</p>
-          <p class="eg">Dog → house → hold</p>
-          <a class="btn go" href="#thread-the-needle">Play Thread the Needle</a>
-        </article>
-        <article class="note l3">
-          <i class="tack" aria-hidden="true"></i>
-          <h3>Running Stitch <span class="sticker">New</span></h3>
-          <p>Find each group of four, then pick it in the right order. In every puzzle, one group’s order comes from the words themselves.</p>
-          <p class="eg">Second → minute → hour → day</p>
-          <a class="btn go" href="#running-stitch">Play Running Stitch</a>
-        </article>
       </div>
     </div>
   </section>
@@ -131,7 +153,16 @@
   <section class="band cta" aria-label="Start playing">
     <div class="inner">
       <p>Fancy a puzzle?</p>
-      <div class="row"><a class="btn go" href="#hoodwink">Play Hoodwink</a><a class="btn go" href="#knot">Play Knot</a></div>
+      <div class="row"><div class="pm pm-up" data-playmenu>
+        <button class="btn go" type="button" aria-expanded="false" aria-controls="pmFoot">Pick a game<svg class="pm-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="pm-list" id="pmFoot" hidden>
+        <a href="#hoodwink" data-nav="red-herring"><b>Hoodwink</b><span>Sort sixteen words into four groups</span></a>
+        <a href="#knot" data-nav="knot"><b>Knot</b><span>Twelve cards, four groups in a loop</span></a>
+        <a href="#thread-the-needle" data-nav="thread-the-needle"><b>Thread the Needle</b><span>Join nine cards into one chain of words</span></a>
+        <a href="#running-stitch" data-nav="running-stitch"><b>Running Stitch</b><span>Four groups, each picked in order</span></a>
+        <a class="pm-day" href="#daily" data-nav="daily" data-online>Today’s daily puzzles</a>
+        </div>
+      </div></div>
     </div>
   </section>
 </main>
@@ -142,7 +173,7 @@
 <footer class="foot">
   <div class="foot-in">
     <a class="brand" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="13.5" cy="20.5" rx="6" ry="2" fill="rgba(0,0,0,.3)"/><circle cx="12" cy="10.5" r="8" fill="#c8302a"/><circle cx="9.4" cy="7.8" r="2.6" fill="#ff9d90"/></svg><span>Corkboard</span></a>
-    <nav aria-label="Footer"><a href="#">Games</a><a href="#daily" data-online>Daily</a><a href="#leaderboard" data-online>Leaderboard</a><a href="#hoodwink">Hoodwink</a><a href="#knot">Knot</a><a href="#account" data-online>Account</a><a href="privacy.html">Privacy</a></nav>
+    <nav aria-label="Footer"><a href="#">Games</a><a href="#daily" data-online>Daily</a><a href="#leaderboard" data-online>Leaderboard</a><a href="#hoodwink">Hoodwink</a><a href="#knot">Knot</a><a href="#thread-the-needle">Thread the Needle</a><a href="#running-stitch">Running Stitch</a><a href="#account" data-online>Account</a><a href="privacy.html">Privacy</a></nav>
     <div class="switches"><div class="theme" role="radiogroup" aria-label="Colours" data-theme-switch></div><div class="theme" role="group" aria-label="Sound and vibration" data-senses></div></div>
     <p>Your progress is saved in this browser<span data-online>, and in your account if you sign in</span>. © <span id="yr">2026</span> Corkboard</p>
   </div>
@@ -203,11 +234,36 @@ function parse() {
 }
 function setHash(h) { try { if (location.hash !== '#' + h) location.replace('#' + h); } catch (e) {} }
 function mark(which) {
-  document.querySelectorAll('.menu a').forEach(a => {
+  document.querySelectorAll('.menu a, .pm-list a').forEach(a => {
     if (a.dataset.nav === which) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  const play = document.querySelector('.menu [data-nav="play"]');
+  if (play) play.classList.toggle('on', GAMES.includes(which));
 }
+// The Play menus, in the header and in the closing call to play: a button that opens the list of games.
+// A tap outside, Escape, or picking a game closes it.
+const menus = [...document.querySelectorAll('[data-playmenu]')].map(pm => {
+  const btn = pm.querySelector('button'), list = pm.querySelector('.pm-list');
+  const close = focus => {
+    if (list.hidden) return;
+    list.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    if (focus) btn.focus();
+  };
+  btn.addEventListener('click', () => {
+    const opening = list.hidden;
+    menus.forEach(m => { if (m.list !== list) m.close(false); });
+    list.hidden = !opening;
+    btn.setAttribute('aria-expanded', String(opening));
+    if (opening && btn.matches(':focus-visible')) (list.querySelector('[aria-current]') || list.querySelector('a')).focus();
+  });
+  list.addEventListener('click', e => { if (e.target.closest('a')) close(false); });
+  pm.addEventListener('keydown', e => { if (e.key === 'Escape' && !list.hidden) { e.stopPropagation(); close(true); } });
+  pm.addEventListener('focusout', e => { if (e.relatedTarget && !pm.contains(e.relatedTarget)) close(false); });
+  return {list, close};
+});
+document.addEventListener('pointerdown', e => menus.forEach(m => { if (!m.list.parentElement.contains(e.target)) m.close(false); }));
 function show(view) {
   homeV.hidden = view !== 'home';
   gameV.hidden = view !== 'game';
@@ -226,7 +282,7 @@ function unmountPage() {
 }
 function dailyOpts(id, day) {
   return {
-    number: cloud.dates.number(day),
+    number: cloud.dates.number(day, id),
     today: day === cloud.dates.today(),
     saveKey: `${id}:${day}`,
     boardHref: `#leaderboard-${SLUG[id]}-${day}`,

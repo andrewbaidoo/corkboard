@@ -11,6 +11,9 @@ const CONFIG = {
   key: 'sb_publishable_1ho81wpLf0CipQ_xv74fsA_sm1wvRib',
   lib: 'site/vendor/supabase-2.120.1.js',
   launch: '2026-12-17',   // the day daily puzzle No. 1 went out; keep in step with private.settings in the database
+  // Games whose dailies began after the launch, and the day each one's daily No. 1 went out: the first day
+  // loaded for it in private.daily_puzzles. Hoodwink and Knot count from the launch.
+  starts: {'thread-the-needle': '2026-12-28', 'running-stitch': '2026-12-28'},
   google: true            // Google sign-in: set up in Google Cloud (project corkboard-518015) and Supabase
 };
 const AUTH_KEY = 'sb-jeyvkqwwvushwuhtwcqo-auth-token';
@@ -29,8 +32,9 @@ const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const today = () => iso(new Date());
 const dateOf = day => new Date(day + 'T12:00:00');
 const shift = (day, n) => { const d = dateOf(day); d.setDate(d.getDate() + n); return iso(d); };
-const number = day => Math.round((dateOf(day) - dateOf(CONFIG.launch)) / 864e5) + 1;
-const dayOf = n => shift(CONFIG.launch, n - 1);
+const start = game => (game && CONFIG.starts[game]) || CONFIG.launch;
+const number = (day, game) => Math.round((dateOf(day) - dateOf(start(game))) / 864e5) + 1;
+const dayOf = (n, game) => shift(start(game), n - 1);
 const pretty = (day, long) => dateOf(day).toLocaleDateString('en-GB', long ? {weekday: 'long', day: 'numeric', month: 'long'} : {day: 'numeric', month: 'short'});
 function untilTomorrow() {
   const now = new Date(), next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
@@ -292,6 +296,6 @@ const daily = {
 site.cloud = {
   CONFIG, state, on, load, guest, rpc, profile, setName, sendLink, google, signOut, deleteAccount, myData,
   queueSave, flush, syncPractice, daily, afterSignIn, hasStoredSession, isCallback, friendly,
-  dates: {today, shift, number, dayOf, pretty, untilTomorrow, launch: CONFIG.launch}
+  dates: {today, shift, number, dayOf, start, pretty, untilTomorrow, launch: CONFIG.launch}
 };
 })();

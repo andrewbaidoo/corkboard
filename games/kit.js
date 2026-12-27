@@ -3,12 +3,18 @@
    the puzzle list and the win stamp) and runs saving, moving between puzzles, mistakes, the win and the loss.
    Each game brings its own board: Corkboard.kit.make(def) returns the {title, cases, key, mount} the site registers.
 
-   def: {id, title, key, count, unit ('pattern'), units ('patterns'), cls ('cs'), lede, how (HTML), stamp ('Stitched'),
-         done ('stitched'), lost ('Dropped stitches'), lostText(name), see ('See the pattern'),
+   def: {id, title, key, count, unit ('thread'), units ('threads'), cls ('tn'), ofDay ('Thread of the day'), lede, how (HTML),
+         stamp ('Threaded'), done ('threaded'), lost ('The thread snapped'), lostText(name), see ('See the thread'),
          controls: [[act, label, icon, go]], fresh(i, random), valid(x, i), settle(x, i), board(api)}
    def.board(api) returns the game's controller:
      {enter(), draw(info), pick(el), act(name, el), canSubmit(), selected(), submit(), reveal(), picture(), rows(), cells(row)}
-   and may add parade(), resized(), destroy() and controls(live), which sets the state of the game's own buttons. */
+   and may add parade(), resized(), destroy() and controls(live), which sets the state of the game's own buttons.
+
+   A daily puzzle (opts.daily from the site: {number, today, saveKey, boardHref, load(), guess(words), lede(s), note(s)})
+   is checked on the server, which keeps the answers. The controller then also needs fromServer(s, mine), which turns
+   the server's state into the game's own (mine is the order the player last left the loose cards in), and keep(),
+   the loose cards' order to remember. Its moves go through api.send(words), and the server's mistake count comes back
+   through api.mistakeTo(n, els); api.win(s) and api.lose(s) take the server's final state. */
 (() => {
 'use strict';
 const site = window.Corkboard = window.Corkboard || {};
@@ -97,6 +103,7 @@ function make(def) {
 </div>`;
 
   function mount(root, opts = {}) {
+    const daily = opts.daily || null;
     root.innerHTML = TEMPLATE;
     const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
     const board = ref('board'), toastEl = ref('toast'), stage = root.querySelector('.gk-stage'), stampEl = ref('stamp');
@@ -104,11 +111,22 @@ function make(def) {
     const howD = ref('how'), resD = ref('result'), filesD = ref('files');
     const F = site.feel || null;
     const ctx = document.createElement('canvas').getContext('2d');
-    const store = readStore(opts.saved);
-    let cur = 0, g = null, busy = false, alive = true, tt = 0, raf = 0, armT = 0, party = null, pinsShown = null, ctl = null;
+    const store = daily ? null : readStore(opts.saved);
+    let cur = 0, g = null, busy = false, alive = true, tt = 0, raf = 0, armT = 0, party = null, pinsShown = null, ctl = null, lastS = null;
     const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
     const cue = (kind, o) => { if (site.cue) site.cue(kind, o); };
-    const label = () => `No. ${cur + 1}`;
+    // Today's daily goes by the game's "of the day" name; an older one keeps its number.
+    const dayName = daily ? (daily.today ? def.ofDay : `Daily No. ${daily.number}`) : '';
+    const label = () => daily ? dayName : `No. ${cur + 1}`;
+    if (daily) {
+      root.querySelector('.gk-nav').outerHTML = `<nav class="gk-nav" aria-label="Daily ${unit}"><a class="gk-chip gk-daychip" href="#daily">${dayName}</a></nav>`;
+      ref('after').innerHTML = `<button class="gk-btn gk-go" data-act="result" type="button">See result</button><a class="gk-btn" href="${daily.boardHref}">Leaderboard</a><a class="gk-btn" href="#daily">All dailies</a>`;
+      act('next-close').outerHTML = `<a class="gk-btn" href="${daily.boardHref}">Leaderboard</a>`;
+      root.querySelector('.gk-again').hidden = true;
+      ref('lede').hidden = true;   // until the puzzle arrives: an older daily gets a line, today's gets none
+      howD.querySelector('.gk-small').textContent = `There’s a new daily ${unit} every day at midnight.`;
+      ref('rText').insertAdjacentHTML('afterend', '<p class="gk-note" data-ref="rNote" hidden></p>');
+    }
 
     function game(i) {
       let x = store.games[i + 1];
@@ -116,7 +134,20 @@ function make(def) {
       if (def.settle) def.settle(x, i);
       return x;
     }
+    // A daily remembers only the order the player left the loose cards in; the server keeps the rest.
+    // It shares Hoodwink's and Knot's store, which keeps the last 14 dailies.
+    function dailySaves() { try { const s = JSON.parse(localStorage.getItem('corkboard-daily-v1')); return s && typeof s === 'object' ? s : {}; } catch (e) { return {}; } }
     function save() {
+      if (daily) {
+        if (!g || !ctl.keep) return;
+        const all = dailySaves();
+        delete all[daily.saveKey];
+        all[daily.saveKey] = {order: ctl.keep()};
+        const keys = Object.keys(all);
+        keys.slice(0, Math.max(0, keys.length - 14)).forEach(k => delete all[k]);
+        try { localStorage.setItem('corkboard-daily-v1', JSON.stringify(all)); } catch (e) {}
+        return;
+      }
       try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
       if (opts.onSave) opts.onSave(store);
     }
@@ -178,8 +209,10 @@ function make(def) {
       if (act('shuffle')) act('shuffle').disabled = !live;
       if (ctl && ctl.controls) ctl.controls(live);   // the game's own buttons
       const f = act('files');
-      f.innerHTML = `No. ${cur + 1} ${ICON('down', '▾')}`;
-      f.setAttribute('aria-label', `${Unit} ${cur + 1} of ${N}, choose a ${unit}`);
+      if (f) {
+        f.innerHTML = `No. ${cur + 1} ${ICON('down', '▾')}`;
+        f.setAttribute('aria-label', `${Unit} ${cur + 1} of ${N}, choose a ${unit}`);
+      }
     }
     function render(info) {
       if (!g) return;
@@ -207,6 +240,32 @@ function make(def) {
       await wait(400);
       els.forEach(el => el.classList.remove('gk-shake'));
       return g.mistakes >= MAX;
+    }
+    // A daily's mistake: the server says how many there are now.
+    async function mistakeTo(n, els = []) {
+      g.mistakes = n;
+      els.forEach(el => el.classList.add('gk-shake'));
+      cue('wrong');
+      meta();
+      await wait(400);
+      els.forEach(el => el.classList.remove('gk-shake'));
+      return g.mistakes >= MAX;
+    }
+    // A daily's move goes to the server. If the answer is slow, the button says it's checking.
+    // Resolves to the server's state, or null after showing what went wrong.
+    async function send(words, button = 'submit') {
+      let settled = false;
+      const req = daily.guess(words).then(s => ({s}), e => ({e}));
+      const b = act(button), was = b ? b.innerHTML : '';
+      const slow = setTimeout(() => { if (!settled && alive && b) { b.classList.add('gk-checking'); b.textContent = 'Checking…'; } }, 450);
+      const {s, e} = await req;
+      settled = true;
+      clearTimeout(slow);
+      if (b && b.classList.contains('gk-checking')) { b.classList.remove('gk-checking'); b.innerHTML = was; }
+      if (!alive) return null;
+      if (e || !s) { toast(e ? e.message : 'Something went wrong. Try again.', 3200); return null; }
+      lastS = s;
+      return s;
     }
     // The win: the game's pieces pulse in turn and their tacks hop, then the stamp slams on and paper flies.
     // A tap or a key skips to the end.
@@ -267,7 +326,8 @@ function make(def) {
         timers.push(setTimeout(finish, land + 950));
       });
     }
-    async function win() {
+    async function win(s) {
+      if (s) lastS = s;
       g.status = 'won';
       save();
       await wait(F && F.live() ? 520 : 250);
@@ -278,7 +338,8 @@ function make(def) {
       meta();
       openResult(true);
     }
-    async function lose() {
+    async function lose(s) {
+      if (s) lastS = s;
       g.status = 'lost';
       save();
       meta();
@@ -294,11 +355,17 @@ function make(def) {
       openResult();
     }
     function openResult(fresh) {
-      const won = g.status === 'won', m = g.mistakes, name = `${Unit} ${cur + 1}`;
+      const won = g.status === 'won', m = g.mistakes;
+      const name = daily ? (daily.today ? def.ofDay : `Daily ${unit} No. ${daily.number}`) : `${Unit} ${cur + 1}`;
       ref('rTitle').textContent = won ? TITLES[m] : def.lost;
       ref('rText').textContent = won
         ? (m ? `${name} ${def.done} with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} ${def.done} without a single mistake.`)
         : def.lostText(name);
+      if (daily) {
+        const note = ref('rNote'), html = daily.note(lastS);
+        note.innerHTML = html || '';
+        note.hidden = !html;
+      }
       ref('picture').innerHTML = ctl.picture();
       const rows = ctl.rows();
       ref('rows').innerHTML = rows.map(r => `<div>${ctl.cells(r).map(c => `<i class="${c}"></i>`).join('')}</div>`).join('');
@@ -312,7 +379,7 @@ function make(def) {
       }
     }
     async function copy(btn) {
-      const text = `${def.title} No. ${cur + 1}\n` + ctl.rows().map(r => ctl.cells(r).map(def.emoji).join('')).join('\n');
+      const text = `${def.title} ${daily ? `· Daily No. ${daily.number}` : `No. ${cur + 1}`}\n` + ctl.rows().map(r => ctl.cells(r).map(def.emoji).join('')).join('\n');
       const box = ref('copyBox');
       let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
@@ -326,6 +393,7 @@ function make(def) {
       btn.innerHTML = ok ? `${ICON('check')}Copied` : 'Copy it from the box';
     }
     function openFiles() {
+      if (daily) return;
       let solved = 0;
       ref('fileGrid').innerHTML = Array.from({length: N}, (_, i) => {
         const x = store.games[i + 1];
@@ -339,7 +407,7 @@ function make(def) {
       show(filesD);
     }
     function go(i, first) {
-      if (busy) return;
+      if (busy || daily) return;
       pinsShown = null;
       cur = (i + N) % N;
       store.current = cur;
@@ -350,7 +418,7 @@ function make(def) {
       if (opts.onCase) opts.onCase(cur + 1, !!first);
     }
     function replay() {
-      if (busy) return;
+      if (busy || daily) return;
       pinsShown = null;
       store.games[cur + 1] = def.fresh(cur, true);
       g = store.games[cur + 1];
@@ -359,8 +427,30 @@ function make(def) {
       save();
     }
 
+    function wait4(msg, retry) {
+      board.innerHTML = `<div class="gk-wait"><p>${esc(msg)}</p>${retry ? '<button class="gk-btn" data-act="retry" type="button">Try again</button>' : ''}</div>`;
+    }
+    async function loadDaily() {
+      pinsShown = null;
+      g = null;
+      meta();
+      wait4(`Fetching the ${unit}…`);
+      let s;
+      try { s = await daily.load(); } catch (e) { if (alive) wait4(e.message, true); return; }
+      if (!alive) return;
+      if (!s) { wait4(`There’s no daily ${unit} for this day.`); return; }
+      lastS = s;
+      const mine = (dailySaves()[daily.saveKey] || {}).order;
+      g = ctl.fromServer(s, Array.isArray(mine) ? mine : null);
+      const lede = daily.lede(s);
+      ref('lede').textContent = lede;
+      ref('lede').hidden = !lede;
+      ctl.enter();
+      render({fresh: true});
+    }
+
     const api = {
-      root, board, stage, ref, act, F, MAX, cue, wait, toast, flip, fit, save, meta, render, arm, mistake, win, lose, shuffle, esc, cap,
+      root, board, stage, ref, act, F, MAX, cue, wait, toast, flip, fit, save, meta, render, arm, mistake, mistakeTo, send, win, lose, shuffle, esc, cap, daily,
       get g() { return g; }, get cur() { return cur; }, get busy() { return busy; }, set busy(v) { busy = v; meta(); },
       alive: () => alive, reduced
     };
@@ -387,6 +477,7 @@ function make(def) {
         case 'next-close': resD.close(); go(cur + 1); break;
         case 'again-close': resD.close(); replay(); break;
         case 'close': a.closest('dialog').close(); break;
+        case 'retry': if (daily) loadDaily(); break;
         default: if (!busy && g && g.status === 'play') ctl.act(a.dataset.act, a);
       }
     }
@@ -395,13 +486,16 @@ function make(def) {
     ro.observe(board);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (alive) { fit(); if (ctl.resized) ctl.resized(); } });
 
-    let first = Number.isInteger(opts.caseIndex) ? opts.caseIndex : store.current;
-    if (!(first >= 0 && first < N)) first = 0;
-    go(first, true);
+    if (daily) loadDaily();
+    else {
+      let first = Number.isInteger(opts.caseIndex) ? opts.caseIndex : store.current;
+      if (!(first >= 0 && first < N)) first = 0;
+      go(first, true);
+    }
 
     return {
-      go(n) { if (Number.isInteger(n) && n >= 1 && n <= N && n - 1 !== cur) go(n - 1); },
-      state: () => store,
+      go(n) { if (!daily && Number.isInteger(n) && n >= 1 && n <= N && n - 1 !== cur) go(n - 1); },
+      state: () => (daily ? null : store),
       destroy() {
         alive = false;
         if (party) party(true);

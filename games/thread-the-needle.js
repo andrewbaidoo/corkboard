@@ -51,12 +51,19 @@ function settle(x, i) {
 }
 
 function board(api) {
-  let sel = null, grow = -1, svg = null;
-  const P_ = () => P[api.cur];
+  // In a daily the server holds the thread and its joins: it says after each move whether the thread is stuck,
+  // and shows the real thread (known) once the daily is over.
+  let sel = null, grow = -1, svg = null, known = null;
+  const daily = api.daily;
+  const truth = () => (daily ? known : P[api.cur].words);
   const end = () => api.g.order[api.g.k - 1];
-  const joins = (a, b) => P_().joins.has(`${a}>${b}`);
+  const joins = (a, b) => P[api.cur].joins.has(`${a}>${b}`);
   // Stuck: cards are left, but none of them makes a word with the end of the thread.
-  const stuck = () => { const g = api.g; return g.k < g.order.length && !g.order.slice(g.k).some(w => joins(end(), w)); };
+  const stuck = () => {
+    const g = api.g;
+    if (daily) return !!g.stuck && g.k < g.order.length;
+    return g.k < g.order.length && !g.order.slice(g.k).some(w => joins(end(), w));
+  };
   const stuckSay = () => `Nothing left joins on after ${end()}. Unpick to go back.`;
   function draw() {
     const g = api.g, last = g.k - 1, limp = g.status === 'play' && stuck();
@@ -130,7 +137,23 @@ function board(api) {
     g.k--;
     api.render();
   }
+  // A daily's move or unpick that the server has answered: the board follows its state.
+  function follow(s) {
+    const g = api.g;
+    g.wrong = s.wrong.slice();
+    g.stuck = s.stuck;
+    if (s.groups) known = s.groups.thread;
+    if (s.grid) g.guesses = s.grid;
+  }
   return {
+    fromServer(s, mine) {
+      known = s.groups ? s.groups.thread : null;
+      const loose = mine && mine.length === s.board.length && s.board.every(w => mine.includes(w)) ? mine.slice() : s.board.slice();
+      const g = {order: s.thread.concat(loose), k: s.thread.length, mistakes: s.mistakes, guesses: s.grid || [], wrong: s.wrong.slice(), status: s.status, stuck: s.stuck};
+      if (g.status === 'lost' && known) { g.order = known.slice(); g.k = known.length; g.stuck = false; }
+      return g;
+    },
+    keep: () => api.g.order.slice(api.g.k),
     enter() {
       sel = null; grow = -1;
       if (api.g.status === 'play' && stuck()) setTimeout(() => { if (api.alive() && api.g.status === 'play' && stuck()) api.toast(stuckSay(), 2600); }, 50);
@@ -165,6 +188,22 @@ function board(api) {
       const w = end();
       api.busy = true;
       sel = null;
+      if (daily) {
+        const s = await api.send(['-'], 'unpick');
+        if (!api.alive()) return;
+        if (!s) { api.busy = false; return; }
+        api.cue('unpick', {n: 1});
+        await drop();
+        if (!api.alive()) return;
+        follow(s);
+        await api.mistakeTo(s.mistakes, []);
+        if (!api.alive()) return;
+        api.save();
+        if (s.status === 'lost') { await api.lose(s); return; }
+        api.toast(`${w} is off the thread`);
+        api.busy = false;
+        return;
+      }
       for (let n = g.guesses.length - 1; n >= 0; n--) if (g.guesses[n][0] === w && g.guesses[n][1] === 1) { g.guesses[n][1] = 2; break; }
       api.cue('unpick', {n: 1});
       await drop();
@@ -182,10 +221,41 @@ function board(api) {
       const g = api.g, from = end(), key = `${from}>${sel}`;
       if (g.wrong.includes(key)) { api.toast('Already tried'); return; }
       api.busy = true;
-      const el = api.board.querySelector(`.tn-card[data-w="${sel}"]`);
+      const el = api.board.querySelector(`.tn-card[data-w="${sel}"]`), w = sel;
+      const req = daily ? api.send([w]) : null;
       el.classList.add('gk-hop');
       await api.wait(330);
       if (!api.alive()) return;
+      if (daily) {
+        const s = await req;
+        if (!api.alive()) return;
+        el.classList.remove('gk-hop');
+        if (!s) { api.busy = false; return; }
+        follow(s);
+        if (s.result === 'already') { api.toast('Already tried'); api.busy = false; return; }
+        if (s.result === 'threaded') {
+          await add(w);
+          if (!api.alive()) return;
+          if (s.status === 'won') { api.toast(api.cap(said(from, w)), 1300); await api.win(s); return; }
+          if (stuck()) {
+            api.toast(`${api.cap(said(from, w))}, but nothing left joins on after ${w}`, 2800);
+            api.busy = false;
+            api.arm('unpick');
+            return;
+          }
+          api.toast(api.cap(said(from, w)), 1300);
+          api.busy = false;
+          return;
+        }
+        api.toast(`${from} and ${w} don’t make one word`, 2200);
+        await api.mistakeTo(s.mistakes, [el]);
+        sel = null;
+        if (!api.alive()) return;
+        if (s.status === 'lost') { await api.lose(s); return; }
+        el.setAttribute('aria-pressed', 'false');
+        api.busy = false;
+        return;
+      }
       el.classList.remove('gk-hop');
       if (joins(from, sel)) {
         const w = sel;
@@ -194,7 +264,7 @@ function board(api) {
         if (!api.alive()) return;
         if (g.k === g.order.length) { api.toast(api.cap(said(from, w)), 1300); await api.win(); return; }
         if (stuck()) {
-          api.toast(`${api.cap(said(from, w))}. Nothing left joins on after ${w}.`, 2800);
+          api.toast(`${api.cap(said(from, w))}, but nothing left joins on after ${w}`, 2800);
           api.busy = false;
           api.arm('unpick');
           return;
@@ -215,14 +285,15 @@ function board(api) {
     },
     // When the pins run out: any wrong turn comes off, then the true thread runs out to the end.
     async reveal() {
-      const g = api.g, ws = P_().words;
+      const g = api.g, ws = truth();
+      if (!ws) return;
       sel = null;
       while (g.k > 1 && g.order.slice(0, g.k).some((w, n) => w !== ws[n]) && api.alive()) { await drop(); await api.wait(120); }
       while (g.k < ws.length && api.alive()) { await add(ws[g.k], 'reveal'); await api.wait(360); }
     },
     parade: () => [...api.board.querySelectorAll('.tn-card')],
     picture() {
-      const ws = P_().words;
+      const ws = truth() || api.g.order.slice(0, api.g.k);
       return `<ol class="tn-chain" aria-label="The thread">${ws.map((w, n) => `<li><b>${w}</b>${n + 1 < ws.length ? `<small>${said(w, ws[n + 1])}</small>` : ''}</li>`).join('')}</ol>`;
     },
     // Four picks to a row: yellow for a card that stayed on, orange for one that came back off, white for a card that made no word.
@@ -233,7 +304,7 @@ function board(api) {
 
 site.games = site.games || {};
 site.games['thread-the-needle'] = K.make({
-  id: 'thread-the-needle', title: 'Thread the Needle', key: KEY, count: P.length, unit: 'thread', units: 'threads', cls: 'tn',
+  id: 'thread-the-needle', title: 'Thread the Needle', key: KEY, count: P.length, unit: 'thread', units: 'threads', cls: 'tn', ofDay: 'Thread of the day',
   lede: 'Add the cards one at a time. Each one has to make a word with the card before it.',
   how: `<p>Nine cards make one long thread. Read along it and every pair of neighbours makes one word, so DOG then HOUSE then HOLD gives doghouse and household.</p>
       <ul>

@@ -334,6 +334,90 @@ rh = call(S, 'select public.my_stats()')[0]['red-herring']
 check(rh['streak'] == 0 and rh['best'] == 7 and rh['lost'] == 2, 'a loss ends the streak, and the best one stays')
 raises('anon', 'select public.my_stats()', 'permission denied', 'signed-out visitors have no stats')
 
+# --- Thread the Needle's dailies -----------------------------------------------------------
+owner('delete from private.guess_rate')   # a fresh minute's allowance of guesses
+TN = ['FLAG', 'POLE', 'STAR', 'RED', 'HEAD', 'LOCK', 'STEP', 'MOTHER', 'SHIP']
+TN_JOINS = [['FLAG', 'SHIP'], ['HEAD', 'SHIP'], ['STAR', 'SHIP']]
+TN_BOARD = ['FLAG', 'LOCK', 'SHIP', 'RED', 'POLE', 'MOTHER', 'STAR', 'HEAD', 'STEP']
+def add_thread(offset, thread=TN, joins=TN_JOINS, board=TN_BOARD):
+    owner(f"insert into private.daily_puzzles (game, day, groups, board) values ('thread-the-needle', private.today() + {offset}, %s, %s)",
+          json.dumps({'thread': thread, 'joins': joins}), board)
+def bad_thread(thread, joins, board, needle, label):
+    try:
+        add_thread(40, thread, joins, board)
+        check(False, label + ' (accepted)')
+    except psycopg.Error as e:
+        check(needle.lower() in str(e).lower(), f'{label} ({str(e).splitlines()[0]})')
+bad_thread(TN[:8], [], TN_BOARD[:8], 'nine words', 'a thread needs nine words')
+bad_thread(TN, [['FLAG', 'POLE']], TN_BOARD, 'own pairs', "a thread's own pair can't be listed as another join")
+bad_thread(TN, [['FLAG', 'BOAT']], TN_BOARD, 'two different words of the thread', 'an other join must use the thread’s words')
+bad_thread(TN, TN_JOINS, TN_BOARD[1:] + ['FLAG'], 'start with', "the board starts with the thread's first card")
+add_thread(-1)
+add_thread(0)
+def move(who, card, day=T):
+    return call(who, "select public.submit_guess('thread-the-needle', %s, %s)", day, [card])
+st, err = call(A, "select public.get_daily('thread-the-needle', %s)", T)
+check(err is None and st['thread'] == ['FLAG'] and len(st['board']) == 8 and not st['stuck'] and 'groups' not in st and st['number'] == 2,
+      f"a fresh thread shows its first card, eight loose cards, no answers, and counts from its own first day ({err or st})")
+st, err = move(A, 'STAR')
+check(err is None and st['result'] == 'wrong' and st['mistakes'] == 1 and st['wrong'] == ['FLAG>STAR'] and st['thread'] == ['FLAG'],
+      f'a card that makes no word costs a pin and stays off ({err or st})')
+st, err = move(A, 'star')
+check(err is None and st['result'] == 'already' and st['mistakes'] == 1, f'the same card again is free ({err or st})')
+st, err = move(A, 'SHIP')
+check(err is None and st['result'] == 'threaded' and st['thread'] == ['FLAG', 'SHIP'] and st['stuck'] and st['mistakes'] == 1,
+      f'a wrong turn that makes a word goes on, and the board says it is stuck ({err or st})')
+raises(A, "select public.submit_guess('thread-the-needle', %s, %s)", 'free to thread', 'a threaded card cannot go on again', T, ['SHIP'])
+raises(A, "select public.submit_guess('thread-the-needle', %s, %s)", 'free to thread', 'a card from nowhere is refused', T, ['BOAT'])
+raises(A, "select public.submit_guess('thread-the-needle', %s, %s)", 'one card', 'a move is one card', T, ['POLE', 'STAR'])
+st, err = move(A, '-')
+check(err is None and st['result'] == 'unpicked' and st['thread'] == ['FLAG'] and st['mistakes'] == 2 and not st['stuck'],
+      f'unpicking takes the last card off and costs a pin ({err or st})')
+raises(A, "select public.submit_guess('thread-the-needle', %s, %s)", 'first card stays', 'the first card cannot be unpicked', T, ['-'])
+for w in TN[1:]:
+    st, err = move(A, w)
+check(err is None and st['status'] == 'won' and st['mistakes'] == 2 and st['groups']['thread'] == TN and 'joins' not in st['groups'],
+      f'threading every card wins, and only then shows the thread ({err or st})')
+check(st['grid'] == [['STAR', 0], ['SHIP', 2]] + [[w, 1] for w in TN[1:]], f"the grid keeps each pick: no word, unpicked, threaded ({st['grid'] if st else None})")
+raises(A, "select public.submit_guess('thread-the-needle', %s, %s)", 'already finished', 'no moves after the end', T, ['POLE'])
+lb, err = call(A, "select public.leaderboard('thread-the-needle', %s)", T)
+check(err is None and lb['solved'] == 1 and lb['me'] == {'place': 1, 'mistakes': 2} and lb['number'] == 2, f'the thread has its own leaderboard ({err or lb})')
+for w in TN[1:5]:
+    move(B, w)
+st, err = move(B, 'SHIP')
+check(err is None and st['stuck'] and len(st['thread']) == 6, 'a wrong turn further on strands the thread')
+for _ in range(4):
+    st, err = move(B, '-')
+check(err is None and st['status'] == 'lost' and st['groups']['thread'] == TN and len(st['thread']) == 2,
+      f'unpicking the last pin away loses, and the real thread comes out ({err or st})')
+check(st['grid'] == [[w, 1] for w in TN[1:2]] + [[w, 2] for w in TN[2:5]] + [['SHIP', 2]], f"the loss's grid shows the cards that came off ({st['grid']})")
+days_, err = call(A, "select public.daily_days('thread-the-needle')")
+check(err is None and [d['number'] for d in days_] == [2, 1] and days_[0]['status'] == 'won', f'the thread’s days count from its first ({err or days_})')
+
+# --- Running Stitch's dailies --------------------------------------------------------------
+RS = [['Change one letter at a time', ['COLD', 'CORD', 'CARD', 'WARD']], ['Temperatures, coldest first', ['FREEZING', 'COOL', 'HOT', 'BOILING']],
+      ['Bridge suits, lowest first', ['CLUBS', 'DIAMONDS', 'HEARTS', 'SPADES']], ['Times of day, from dawn', ['DAWN', 'NOON', 'DUSK', 'MIDNIGHT']]]
+add('running-stitch', 0, RS)
+owner('delete from private.guess_rate')
+def stitch(who, words, day=T):
+    return call(who, "select public.submit_guess('running-stitch', %s, %s)", day, words)
+st, err = call(A, "select public.get_daily('running-stitch', %s)", T)
+check(err is None and len(st['board']) == 16 and st['number'] == 1, f'a fresh Running Stitch shows 16 cards and is No. 1 ({err or st})')
+st, err = stitch(A, ['CORD', 'COLD', 'CARD', 'WARD'])
+check(err is None and st['result'] == 'order' and st['mistakes'] == 1, f'the right four out of order costs a pin ({err or st})')
+st, err = stitch(A, ['WARD', 'CARD', 'COLD', 'CORD'])
+check(err is None and st['result'] == 'already' and st['mistakes'] == 1, f'the same order backwards counts as the same guess ({err or st})')
+st, err = stitch(A, ['WARD', 'CARD', 'CORD', 'COLD'])
+check(err is None and st['result'] == 'correct' and st['solved'][0]['words'] == RS[0][1], f'the group counts from either end ({err or st})')
+st, err = stitch(A, ['FREEZING', 'COOL', 'HOT', 'CLUBS'])
+check(err is None and st['result'] == 'one_away', f'three of a group is one away ({err or st})')
+for _, ws in RS[1:]:
+    st, err = stitch(A, ws)
+check(err is None and st['status'] == 'won' and st['mistakes'] == 2 and st['grid'][0] == [0, 0, 0, 0, 's'],
+      f"winning shows the grid, with the out-of-order guess marked ({err or (st or {}).get('grid')})")
+stats, err = call(A, 'select public.my_stats()')
+check(err is None and stats['thread-the-needle']['solved'] == 1 and stats['running-stitch']['solved'] == 1, f'stats count the newer games too ({err or stats})')
+
 # --- deleting an account takes the fair-play records too ---------------------------------
 call(F1, 'select public.delete_my_account()')
 check(owner('select (select count(*) from private.opens where user_id = %s) + (select count(*) from private.guess_rate where user_id = %s)', F1, F1)[0][0] == 0,

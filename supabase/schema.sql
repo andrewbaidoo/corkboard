@@ -41,13 +41,27 @@ language sql stable set search_path = '' as $$ select p_day - launch_day + 1 fro
 
 -- Daily puzzles ----------------------------------------------------------------------------
 create table if not exists private.daily_puzzles (
-  game text not null check (game in ('red-herring', 'knot')),
+  game text not null check (game in ('red-herring', 'knot', 'thread-the-needle', 'running-stitch')),
   day date not null,
-  groups jsonb not null,   -- [{"name": "...", "words": ["A", "B", "C", "D"]}, ... x4], easiest first (Red Herring) or in loop order (Knot)
-  board text[] not null,   -- the starting order of the cards
+  -- [{"name": "...", "words": ["A", "B", "C", "D"]}, ... x4]: easiest first (Hoodwink), in loop order (Knot), or with each
+  -- group's words in its order (Running Stitch). Thread the Needle has {"thread": [nine words in thread order],
+  -- "joins": [["A", "B"], ...]}, every other pair of its cards that makes a word, all of which the game accepts.
+  groups jsonb not null,
+  board text[] not null,   -- the starting order of the cards; a thread's first card comes first
   primary key (game, day)
 );
+-- The games it takes, again for a database made before Thread the Needle and Running Stitch had dailies.
+alter table private.daily_puzzles drop constraint if exists daily_puzzles_game_check;
+alter table private.daily_puzzles add constraint daily_puzzles_game_check check (game in ('red-herring', 'knot', 'thread-the-needle', 'running-stitch'));
 alter table private.daily_puzzles enable row level security;
+-- Each game counts its dailies from its own first one: Hoodwink and Knot from the launch, the games that came
+-- later from the day their dailies began.
+create or replace function private.number(p_game text, p_day date) returns int
+language sql stable set search_path = '' as $$
+  select p_day - case when p_game in ('red-herring', 'knot') then launch_day
+                      else coalesce((select min(day) from private.daily_puzzles where game = p_game), launch_day) end + 1
+  from private.settings
+$$;
 
 create or replace function private.check_puzzle() returns trigger
 language plpgsql set search_path = '' as $$
@@ -55,6 +69,30 @@ declare
   ws text[];
   n int;
 begin
+  if new.game = 'thread-the-needle' then
+    if jsonb_typeof(new.groups) <> 'object' or jsonb_typeof(new.groups -> 'thread') <> 'array'
+       or jsonb_array_length(new.groups -> 'thread') <> 9 or jsonb_typeof(new.groups -> 'joins') <> 'array' then
+      raise exception 'A thread needs nine words and a list of its other joins';
+    end if;
+    ws := array(select w from jsonb_array_elements_text(new.groups -> 'thread') w);
+    if exists (select 1 from unnest(ws) w where w <> upper(w) or w = '') then
+      raise exception 'Words must be in capitals';
+    end if;
+    if (select count(distinct w) from unnest(ws) w) <> 9 then
+      raise exception 'A thread needs nine different words';
+    end if;
+    if exists (select 1 from jsonb_array_elements(new.groups -> 'joins') j
+               where jsonb_typeof(j) <> 'array' or jsonb_array_length(j) <> 2 or j ->> 0 = j ->> 1
+                  or not (j ->> 0 = any (ws)) or not (j ->> 1 = any (ws))
+                  or exists (select 1 from generate_series(1, 8) i where ws[i] = j ->> 0 and ws[i + 1] = j ->> 1)) then
+      raise exception 'Each other join must be two different words of the thread, and not one of its own pairs';
+    end if;
+    if new.board[1] is distinct from ws[1]
+       or (select array_agg(w order by w) from unnest(new.board) w) is distinct from (select array_agg(w order by w) from unnest(ws) w) then
+      raise exception 'The board must start with the thread''s first word and hold each word once';
+    end if;
+    return new;
+  end if;
   if jsonb_typeof(new.groups) <> 'array' or jsonb_array_length(new.groups) <> 4 then
     raise exception 'A puzzle needs 4 groups';
   end if;
@@ -67,8 +105,8 @@ begin
     raise exception 'Words must be in capitals';
   end if;
   n := (select count(distinct w) from unnest(ws) w);
-  if new.game = 'red-herring' and n <> 16 then
-    raise exception 'Red Herring needs 16 different words';
+  if new.game in ('red-herring', 'running-stitch') and n <> 16 then
+    raise exception 'This game needs 16 different words';
   end if;
   if new.game = 'knot' then
     if n <> 12 then
@@ -158,6 +196,9 @@ create table if not exists public.plays (
 create index if not exists plays_by_puzzle on public.plays (game, day, status) where ranked;
 -- Set when a result is kept off the leaderboards: too_fast (solved quicker than anyone could) or removed (by hand).
 alter table public.plays add column if not exists flag text check (flag in ('too_fast', 'removed'));
+-- Thread the Needle: the cards on the thread so far, in thread order (empty until the first move).
+-- Its guesses are [card, 1 threaded | 2 threaded then unpicked | 0 made no word], and wrong holds "END>CARD" pairs.
+alter table public.plays add column if not exists thread text[] not null default '{}';
 alter table public.plays enable row level security;
 drop policy if exists "Players see their own results" on public.plays;
 create policy "Players see their own results" on public.plays for select to authenticated using (user_id = (select auth.uid()));
@@ -201,8 +242,16 @@ revoke all on public.saves from anon, authenticated;
 grant select, insert, update, delete on public.saves to authenticated;
 
 -- The board as a player sees it ------------------------------------------------------------
+-- Thread the Needle: does card b make a word after card a? Either the thread's own pair or one of its other joins.
+create or replace function private.joins(p_groups jsonb, a text, b text) returns boolean
+language sql immutable set search_path = '' as $$
+  select exists (select 1 from generate_series(0, 7) i where p_groups -> 'thread' ->> i = a and p_groups -> 'thread' ->> (i + 1) = b)
+      or exists (select 1 from jsonb_array_elements(p_groups -> 'joins') j where j ->> 0 = a and j ->> 1 = b)
+$$;
+
 -- Cards stay while any of their groups is unsolved; in Knot a card in a solved group that is
--- still needed for its second group is "tied".
+-- still needed for its second group is "tied". A thread shows its cards so far, the loose cards,
+-- and whether any loose card can still go on.
 create or replace function private.state(p_game text, p_day date, p_uid uuid, p_result text default null)
 returns jsonb language plpgsql stable set search_path = '' as $$
 declare
@@ -211,10 +260,34 @@ declare
   solved smallint[] := '{}';
   board text[];
   tied text[];
+  th text[];
   out jsonb;
 begin
   select * into pz from private.daily_puzzles where game = p_game and day = p_day;
   select * into pl from public.plays where user_id = p_uid and game = p_game and day = p_day;
+  if p_game = 'thread-the-needle' then
+    th := case when cardinality(pl.thread) > 0 then pl.thread else array[pz.groups -> 'thread' ->> 0] end;
+    board := array(select w from unnest(pz.board) with ordinality b(w, n) where not (w = any (th)) order by n);
+    out := jsonb_build_object(
+      'game', p_game,
+      'day', p_day,
+      'number', private.number(p_game, p_day),
+      'ranked', coalesce(pl.ranked, p_day >= private.first_open_day()),
+      'flag', pl.flag,
+      'status', coalesce(pl.status, 'play'),
+      'mistakes', coalesce(pl.mistakes, 0),
+      'thread', to_jsonb(th),
+      'board', to_jsonb(board),
+      'stuck', cardinality(board) > 0 and not exists (select 1 from unnest(board) w where private.joins(pz.groups, th[cardinality(th)], w)),
+      'wrong', to_jsonb(coalesce(pl.wrong, '{}'::text[])));
+    if pl.status in ('won', 'lost') then
+      out := out || jsonb_build_object('groups', jsonb_build_object('thread', pz.groups -> 'thread'), 'grid', pl.guesses);
+    end if;
+    if p_result is not null then
+      out := out || jsonb_build_object('result', p_result);
+    end if;
+    return out;
+  end if;
   if pl.user_id is not null then
     solved := pl.solved;
   end if;
@@ -225,7 +298,7 @@ begin
   out := jsonb_build_object(
     'game', p_game,
     'day', p_day,
-    'number', private.number(p_day),
+    'number', private.number(p_game, p_day),
     'ranked', coalesce(pl.ranked, p_day >= private.first_open_day()),
     'flag', pl.flag,
     'status', coalesce(pl.status, 'play'),
@@ -266,14 +339,98 @@ end $$;
 -- The days with a daily puzzle so far, and how this player did on each.
 create or replace function public.daily_days(p_game text) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'number', private.number(d.day),
+  select coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'number', private.number(p_game, d.day),
                                                'status', coalesce(pl.status, 'new'), 'mistakes', pl.mistakes) order by d.day desc), '[]'::jsonb)
   from private.daily_puzzles d
   left join public.plays pl on pl.game = d.game and pl.day = d.day and pl.user_id = auth.uid()
   where d.game = p_game and d.day <= private.last_open_day() and d.day >= (select launch_day from private.settings)
 $$;
 
--- Check one guess. Returns the board afterwards and a result: correct, one_away, wrong or already.
+-- Thread the Needle's move: one card onto the end of the thread, or "-" to unpick the last card.
+-- Any card that makes a word with the end goes on, right or wrong. A card that makes no word costs a pin
+-- and stays put; unpicking costs a pin for each card taken off. Results: threaded, wrong, unpicked or already.
+create or replace function private.move(p_uid uuid, pz private.daily_puzzles, p_words text[]) returns jsonb
+language plpgsql volatile set search_path = '' as $$
+declare
+  pl public.plays;
+  th text[];
+  w text;
+  e text;
+  key text;
+  gs jsonb;
+begin
+  if cardinality(p_words) <> 1 then
+    raise exception 'Pick one card';
+  end if;
+  insert into public.plays (user_id, game, day, ranked, started_at)
+  values (p_uid, pz.game, pz.day, pz.day >= private.first_open_day(), private.clock())
+  on conflict do nothing;
+  select * into pl from public.plays where user_id = p_uid and game = pz.game and day = pz.day for update;
+  if pl.status <> 'play' then
+    raise exception 'This puzzle is already finished';
+  end if;
+  th := case when cardinality(pl.thread) > 0 then pl.thread else array[pz.groups -> 'thread' ->> 0] end;
+  w := upper(trim(p_words[1]));
+
+  if w = '-' then
+    if cardinality(th) < 2 then
+      raise exception 'The first card stays on';
+    end if;
+    w := th[cardinality(th)];
+    th := th[1:cardinality(th) - 1];
+    -- Its square in the share grid turns from threaded to unpicked.
+    gs := pl.guesses;
+    for i in reverse jsonb_array_length(gs) - 1 .. 0 loop
+      if gs -> i ->> 0 = w and gs -> i ->> 1 = '1' then
+        gs := jsonb_set(gs, array[i::text, '1'], '2'::jsonb);
+        exit;
+      end if;
+    end loop;
+    update public.plays
+       set thread = th,
+           guesses = gs,
+           mistakes = mistakes + 1,
+           status = case when mistakes >= 3 then 'lost' else 'play' end,
+           finished_at = case when mistakes >= 3 then private.clock() end
+     where user_id = p_uid and game = pz.game and day = pz.day;
+    return private.state(pz.game, pz.day, p_uid, 'unpicked');
+  end if;
+
+  if not (w = any (pz.board)) or w = any (th) then
+    raise exception 'That card isn''t free to thread';
+  end if;
+  e := th[cardinality(th)];
+  key := e || '>' || w;
+  if key = any (pl.wrong) then
+    return private.state(pz.game, pz.day, p_uid, 'already');
+  end if;
+  if private.joins(pz.groups, e, w) then
+    th := th || w;
+    update public.plays
+       set thread = th,
+           guesses = guesses || jsonb_build_array(jsonb_build_array(w, 1)),
+           status = case when cardinality(th) = 9 then 'won' else 'play' end,
+           finished_at = case when cardinality(th) = 9 then private.clock() end,
+           flag = case when cardinality(th) = 9
+                        and private.clock() - coalesce((select o.opened_at from private.opens o
+                                                        where o.user_id = p_uid and o.game = pz.game and o.day = pz.day), started_at)
+                            < make_interval(secs => (select min_solve_seconds from private.settings))
+                       then 'too_fast' else flag end
+     where user_id = p_uid and game = pz.game and day = pz.day;
+    return private.state(pz.game, pz.day, p_uid, 'threaded');
+  end if;
+  update public.plays
+     set mistakes = mistakes + 1,
+         wrong = wrong || key,
+         guesses = guesses || jsonb_build_array(jsonb_build_array(w, 0)),
+         status = case when mistakes >= 3 then 'lost' else 'play' end,
+         finished_at = case when mistakes >= 3 then private.clock() end
+   where user_id = p_uid and game = pz.game and day = pz.day;
+  return private.state(pz.game, pz.day, p_uid, 'wrong');
+end $$;
+
+-- Check one guess. Returns the board afterwards and a result: correct, one_away, wrong or already, and for
+-- Running Stitch also order (the right four, but not in their order). Thread the Needle sends one card at a time.
 create or replace function public.submit_guess(p_game text, p_day date, p_words text[]) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -288,6 +445,7 @@ declare
   key text;
   cells jsonb;
   sent int;
+  swapped boolean := false;
 begin
   if uid is null then
     raise exception 'Sign in to play the daily puzzle';
@@ -308,6 +466,9 @@ begin
   if not found then
     raise exception 'There is no puzzle for that day';
   end if;
+  if p_game = 'thread-the-needle' then
+    return private.move(uid, pz, p_words);
+  end if;
   ws := array(select w from (select upper(trim(w)) as w, min(n) as n from unnest(p_words) with ordinality u(w, n) group by 1) s order by n);
   if cardinality(ws) <> 4 then
     raise exception 'Pick four different cards';
@@ -327,23 +488,34 @@ begin
     raise exception 'Those cards aren''t on the board';
   end if;
 
-  key := array_to_string(array(select w from unnest(ws) w order by w), '|');
+  open := array(select k from generate_series(0, 3) k where not (k = any (pl.solved)));
+  hit := (select k from unnest(open) k where (select bool_and(pz.groups -> k -> 'words' ? w) from unnest(ws) w) limit 1);
+  -- Running Stitch: a group counts only in its order, first to last or last to first.
+  if p_game = 'running-stitch' and hit is not null
+     and ws is distinct from array(select w from jsonb_array_elements_text(pz.groups -> hit -> 'words') with ordinality t(w, n) order by n)
+     and ws is distinct from array(select w from jsonb_array_elements_text(pz.groups -> hit -> 'words') with ordinality t(w, n) order by n desc) then
+    swapped := true;
+  end if;
+  key := case when swapped
+              then 'order:' || least(array_to_string(ws, '|'), array_to_string(array(select w from unnest(ws) with ordinality u(w, n) order by n desc), '|'))
+              else array_to_string(array(select w from unnest(ws) w order by w), '|') end;
   if key = any (pl.wrong) then
     return private.state(p_game, p_day, uid, 'already');
   end if;
 
-  -- The share grid's cells for this guess: each card's group, or k for a Knot card that sits in two.
+  -- The share grid's cells for this guess: each card's group, or k for a Knot card that sits in two;
+  -- a Running Stitch guess of the right four in the wrong order gets an s after them.
   cells := (select jsonb_agg(
               case when p_game = 'knot' and (select count(*) from generate_series(0, 3) j where pz.groups -> j -> 'words' ? w) = 2
                    then to_jsonb('k'::text)
                    else to_jsonb((select min(j) from generate_series(0, 3) j where pz.groups -> j -> 'words' ? w)) end
               order by n)
             from unnest(ws) with ordinality u(w, n));
+  if swapped then
+    cells := cells || to_jsonb('s'::text);
+  end if;
 
-  open := array(select k from generate_series(0, 3) k where not (k = any (pl.solved)));
-  hit := (select k from unnest(open) k where (select bool_and(pz.groups -> k -> 'words' ? w) from unnest(ws) w) limit 1);
-
-  if hit is not null then
+  if hit is not null and not swapped then
     -- A win quicker than anyone could read the cards, timed from opening the puzzle, stays off the leaderboards.
     update public.plays
        set solved = solved || hit::smallint,
@@ -367,7 +539,7 @@ begin
          status = case when mistakes >= 3 then 'lost' else 'play' end,
          finished_at = case when mistakes >= 3 then private.clock() end
    where user_id = uid and game = p_game and day = p_day;
-  return private.state(p_game, p_day, uid, case when best = 3 then 'one_away' else 'wrong' end);
+  return private.state(p_game, p_day, uid, case when swapped then 'order' when best = 3 then 'one_away' else 'wrong' end);
 end $$;
 
 -- Leaderboards: named players only (guests have no display name), fewest mistakes first,
@@ -384,7 +556,7 @@ language sql stable security definer set search_path = '' as $$
     select *, rank() over (order by mistakes) as place from done where status = 'won'
   )
   select jsonb_build_object(
-    'number', private.number(p_day),
+    'number', private.number(p_game, p_day),
     'players', (select count(*) from done),
     'solved', (select count(*) from won),
     'top', coalesce((select jsonb_agg(jsonb_build_object('place', place, 'name', name, 'mistakes', mistakes) order by place, name)
@@ -451,7 +623,7 @@ begin
   if uid is null then
     raise exception 'Not signed in';
   end if;
-  foreach g in array array['red-herring', 'knot'] loop
+  foreach g in array array['red-herring', 'knot', 'thread-the-needle', 'running-stitch'] loop
     with fin as (
       select day, status, mistakes from public.plays where user_id = uid and game = g and ranked and status <> 'play'
     ), won as (

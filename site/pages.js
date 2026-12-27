@@ -4,10 +4,13 @@
 'use strict';
 const site = window.Corkboard = window.Corkboard || {};
 const pages = site.pages = site.pages || {};
-const GAMES = ['red-herring', 'knot'];
-const NAME = {'red-herring': 'Hoodwink', knot: 'Knot'};
-const UNIT = {'red-herring': 'case', knot: 'knot'};
-const OF_THE_DAY = {'red-herring': 'Hoodwink of the day', knot: 'Knot of the day'};
+const GAMES = ['red-herring', 'knot', 'thread-the-needle', 'running-stitch'];
+const NAME = {'red-herring': 'Hoodwink', knot: 'Knot', 'thread-the-needle': 'Thread the Needle', 'running-stitch': 'Running Stitch'};
+const UNIT = {'red-herring': 'case', knot: 'knot', 'thread-the-needle': 'thread', 'running-stitch': 'puzzle'};
+const OF_THE_DAY = {'red-herring': 'Hoodwink of the day', knot: 'Knot of the day', 'thread-the-needle': 'Thread of the day', 'running-stitch': 'Running Stitch of the day'};
+const LOST = {'red-herring': 'Got away', knot: 'Still tied', 'thread-the-needle': 'Snapped', 'running-stitch': 'Came apart'};
+// The games with a daily out by the given day: the newer games' dailies began after the launch.
+const dailyGames = day => GAMES.filter(g => cloud().dates.start(g) <= day);
 const slug = id => (site.slug ? site.slug(id) : id);   // a game's name in links, from the router in index.html
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const cloud = () => site.cloud;
@@ -31,20 +34,26 @@ function statusText(game, x) {
   if (!x || x.status === 'new') return 'Not played yet';
   if (x.status === 'play') return 'In progress';
   if (x.status === 'won') return x.mistakes ? `Solved with ${mistakes(x.mistakes)}` : 'Solved without a mistake';
-  return game === 'knot' ? 'Still tied' : 'Got away';
+  return LOST[game];
 }
 
-// The red string between today's two pins: a short rope that hangs between them and swings when the pointer brushes it.
-// Returns a cleanup function. With reduced motion, or on a narrow screen where the tickets stack, it just hangs still.
+// The red strings between today's pins, one between each pair of tickets side by side: a short rope that hangs between
+// them and swings when the pointer brushes it. Returns a cleanup function. With reduced motion, or on a narrow screen
+// where the tickets stack, they just hang still.
 let strungBefore = false;
 function rope(el) {
-  const svg = el.querySelector('.t-string'), path = svg && svg.querySelector('path');
+  const svg = el.querySelector('.t-string'), paths = svg ? [...svg.querySelectorAll('path')] : [];
   const tacks = [...el.querySelectorAll('.ticket .tack')];
-  if (!path || tacks.length < 2) return () => {};
+  const firstTime = !strungBefore && !matchMedia('(prefers-reduced-motion: reduce)').matches && !!(site.feel && site.feel.live());
+  strungBefore = true;
+  const stops = paths.map((path, k) => tacks[2 * k + 1] ? strand(el, svg, path, tacks[2 * k], tacks[2 * k + 1], firstTime) : null).filter(Boolean);
+  return () => stops.forEach(stop => stop());
+}
+function strand(el, svg, path, tackA, tackB, firstTime) {
+  const tacks = [tackA, tackB];
+  if (!path) return () => {};
   const N = 12, P = [], O = [], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let A = null, B = null, rest = 0, raf = 0, still = 0, alive = true, ptr = null, box = null;
-  const firstTime = !strungBefore && !calm && !!(site.feel && site.feel.live());
-  strungBefore = true;
   function anchors() {
     box = el.getBoundingClientRect();
     const c = t => { const r = t.getBoundingClientRect(); return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top]; };
@@ -122,7 +131,7 @@ function rope(el) {
   return () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove); removeEventListener('scroll', onScroll); };
 }
 
-// Today's two puzzles as tickets, used on the home page and the Daily page. Returns a cleanup function.
+// Today's puzzles as tickets, used on the home page and the Daily page. Returns a cleanup function.
 // The first time they appear they are pinned up one after the other; later updates only change their words.
 let pinnedBefore = false;
 pages.tickets = function (el) {
@@ -154,7 +163,7 @@ pages.tickets = function (el) {
       return;
     }
     if (el.querySelector('.ticket')) {   // already pinned up: just bring the words up to date
-      GAMES.forEach(game => {
+      dailyGames(day).forEach(game => {
         const t = el.querySelector(`.t-${game}`), st = status && status[game];
         if (!t) return;
         const line = t.querySelector('.t-st');
@@ -169,7 +178,8 @@ pages.tickets = function (el) {
       if (!roped) { unrope = rope(el); roped = true; }
       return;
     }
-    el.innerHTML = GAMES.map(game => {
+    const live = dailyGames(day);
+    el.innerHTML = live.map(game => {
       const st = status && status[game];
       return `<a class="ticket t-${game}" href="#${slug(game)}-daily">
         <i class="tack" aria-hidden="true"></i>
@@ -177,7 +187,7 @@ pages.tickets = function (el) {
         <span class="t-st ${st ? st.status : 'new'}">${esc(statusText(game, st))}</span></span>
         <span class="t-go">${label(game, st)}</span>
       </a>`;
-    }).join('') + `<svg class="t-string" aria-hidden="true"><path/></svg>
+    }).join('') + `<svg class="t-string" aria-hidden="true">${'<path/>'.repeat(Math.floor(live.length / 2))}</svg>
       <p class="t-when"><span data-when>${esc(when(day))}</span> <a href="#leaderboard">Leaderboard</a></p>`;
     pinUp();
     unrope();
@@ -191,7 +201,7 @@ pages.tickets = function (el) {
       await c.load();
       if (!c.state.user) return;
       const day = today(), out = {};
-      await Promise.all(GAMES.map(async game => { out[game] = (await c.daily.days(game)).find(x => x.day === day) || null; }));
+      await Promise.all(dailyGames(day).map(async game => { out[game] = (await c.daily.days(game)).find(x => x.day === day) || null; }));
       if (alive) draw(out);
     } catch (e) {}
   }
@@ -242,7 +252,7 @@ pages.daily = {
     if (!c) return offline(root);
     const {today, number, dayOf, pretty} = c.dates;
     root.innerHTML = frame('Daily', `
-      <p class="pg-lede">Every day at midnight there’s a new Hoodwink and a new Knot. If you finish one on the day it comes out, your result goes on the leaderboard, ranked by how few mistakes you made.</p>
+      <p class="pg-lede">Every day at midnight there’s a new puzzle for each game. If you finish one on the day it comes out, your result goes on the leaderboard, ranked by how few mistakes you made.</p>
       <div class="tickets" data-ref="tickets"></div>
       <section class="pg-card" aria-labelledby="pastT">
         <h2 id="pastT">Earlier puzzles</h2>
@@ -254,12 +264,12 @@ pages.daily = {
     const stop = pages.tickets(ref('tickets'));
     let alive = true;
     function past(status) {
-      const n = number(today());
-      if (n < 1) { ref('past').innerHTML = '<p>None yet.</p>'; return; }
-      ref('past').innerHTML = GAMES.map(game => {
+      const live = dailyGames(today());
+      if (!live.length) { ref('past').innerHTML = '<p>None yet.</p>'; return; }
+      ref('past').innerHTML = live.map(game => {
         let cells = '';
-        for (let k = n; k >= 1; k--) {
-          const day = dayOf(k), x = status && status[game] ? status[game].find(r => r.day === day) : null;
+        for (let k = number(today(), game); k >= 1; k--) {
+          const day = dayOf(k, game), x = status && status[game] ? status[game].find(r => r.day === day) : null;
           const st = x ? x.status : 'new', mark = {won: '✓', lost: '✗', play: '•', new: ''}[st] || '';
           cells += `<a class="pd ${st}" href="#${slug(game)}-daily-${day}" aria-label="${NAME[game]} daily No. ${k}, ${esc(pretty(day))}, ${esc(statusText(game, x))}"><span>${k}</span><small aria-hidden="true">${mark}</small></a>`;
         }
@@ -281,7 +291,7 @@ pages.daily = {
         await c.load();
         if (!c.state.user) return;
         const out = {};
-        await Promise.all(GAMES.map(async game => { out[game] = await c.daily.days(game); }));
+        await Promise.all(dailyGames(today()).map(async game => { out[game] = await c.daily.days(game); }));
         if (alive) past(out);
       } catch (e) {}
     })();
@@ -294,12 +304,14 @@ pages.leaderboard = {
   mount(root, opts = {}) {
     const c = cloud();
     if (!c) return offline(root);
-    const {today, number, shift, pretty, launch} = c.dates;
-    const game = GAMES.includes(opts.game) ? opts.game : 'red-herring';
-    let day = opts.day && opts.day >= launch && opts.day <= shift(today(), 1) ? opts.day : today();
-    if (day < launch) day = launch;
+    const {today, number, shift, pretty} = c.dates;
+    const live = dailyGames(today());   // only games whose dailies have started get a tab
+    const game = live.includes(opts.game) ? opts.game : 'red-herring';
+    const first = c.dates.start(game);   // the game's daily No. 1
+    let day = opts.day && opts.day >= first && opts.day <= shift(today(), 1) ? opts.day : today();
+    if (day < first) day = first;
     root.innerHTML = frame('Leaderboard', `
-      <nav class="lb-tabs" aria-label="Game">${GAMES.map(g => `<a href="#leaderboard-${slug(g)}${opts.day ? '-' + day : ''}" ${g === game ? 'aria-current="page"' : ''}>${NAME[g]}</a>`).join('')}</nav>
+      <nav class="lb-tabs" aria-label="Game">${live.map(g => `<a href="#leaderboard-${slug(g)}${opts.day ? '-' + day : ''}" ${g === game ? 'aria-current="page"' : ''}>${NAME[g]}</a>`).join('')}</nav>
       <section class="pg-card" aria-labelledby="lbDayT">
         <div class="lb-day">
           <a class="lb-step" data-ref="prev" aria-label="Day before">‹</a>
@@ -319,14 +331,14 @@ pages.leaderboard = {
       <p class="pg-small pg-center">Each day, the fewer mistakes you make, the higher you rank, and people with the same number share a place. Each week runs from Monday to Sunday and ranks the most dailies solved first, then the fewest mistakes. Only puzzles finished on their own day count. All time puts perfect solves first, then total solves.</p>`);
     const ref = n => root.querySelector(`[data-ref="${n}"]`);
     let alive = true;
-    ref('dayT').textContent = `Daily No.\u00a0${number(day)}, ${pretty(day).replace(' ', '\u00a0')}`;
+    ref('dayT').textContent = `Daily No.\u00a0${number(day, game)}, ${pretty(day).replace(' ', '\u00a0')}`;
     const mon = mondayOf(day, shift), thisWeek = mon === mondayOf(today(), shift);
     ref('weekT').textContent = thisWeek ? 'This week' : `Week of ${pretty(mon).replace(' ', '\u00a0')}`;
     const step = (el, d, ok) => {
       if (ok) el.href = `#leaderboard-${slug(game)}-${d}`;
       else { el.removeAttribute('href'); el.setAttribute('aria-disabled', 'true'); }
     };
-    step(ref('prev'), shift(day, -1), day > launch);
+    step(ref('prev'), shift(day, -1), day > first);
     step(ref('next'), shift(day, 1), day < today());
     const meName = () => c.state.name;
     function rows(list, cell) {
@@ -452,8 +464,9 @@ pages.account = {
                       : `<p class="pg-small">No ${UNIT[g]}s finished yet.</p>`}
         </section>`;
       };
-      return '<h2>Your stats</h2>' + (GAMES.some(g => s[g].played)
-        ? `<div class="st-games">${GAMES.map(game).join('')}</div><p class="pg-small">These count the dailies you finished on their own day. A streak is the days in a row you solved, and it keeps going until you miss one.</p>`
+      const shown = dailyGames(cloud().dates.today()).filter(g => s[g]);
+      return '<h2>Your stats</h2>' + (shown.some(g => s[g].played)
+        ? `<div class="st-games">${shown.map(game).join('')}</div><p class="pg-small">These count the dailies you finished on their own day. A streak is the days in a row you solved, and it keeps going until you miss one.</p>`
         : '<p>Your stats start with your first daily puzzle.</p>');
     }
     function fillStats() {
