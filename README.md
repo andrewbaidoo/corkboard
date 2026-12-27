@@ -5,7 +5,7 @@ A small website of original word puzzles:
 - **Hoodwink**: sort sixteen words into four hidden groups of four, while decoy words that seem to fit two groups try to lead you astray.
 - **Knot**: twelve cards hide four groups of four joined in a loop, so four cards belong to two groups.
 - **Thread the Needle**: nine cards make one thread, and each pair of neighbours makes one word. Any card that makes a word goes on, so a wrong turn can strand you, and taking cards back off costs pins. It has 10 practice threads so far, with no daily puzzle or leaderboard yet; a signed-in player's progress follows them between devices, as it does for the other two.
-- **Running Stitch**: sixteen cards in four groups of four, and each group has to be picked in its order, either way round. One group in every puzzle is ordered by wordplay. It has 10 practice puzzles so far, and progress stays in the browser for now.
+- **Running Stitch**: sixteen cards in four groups of four, and each group has to be picked in its order, either way round. One group in every puzzle is ordered by wordplay. It has 10 practice puzzles so far, and a signed-in player's progress follows them between devices.
 
 It is a static site: plain HTML, CSS and JavaScript with no build step, so any static host can serve it.
 
