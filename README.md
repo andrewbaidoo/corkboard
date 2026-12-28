@@ -63,7 +63,7 @@ Then open http://localhost:8000.
 2. Give it a colour at the top of `site/base.css`, and add the styles for its board to `games/games.css`, with
    classes prefixed for that game.
 3. In `index.html`, link the script, add `'<name>'` to `GAMES` (with its link name in `SLUG`, its saved progress
-   key in `KEYS`, and its words in `UNIT` and `NAME`), and give it a block, a line under More puzzles and a row in
+   key in `KEYS`, and its words in `UNIT` and `NAME`), and give it a block, a line under Archives and a row in
    the Play menu.
 4. Draw its name in `tools/make_names.py`, and say how the drawing moves in `site/names.js`.
 5. To keep signed-in players' progress for it, add its ID to `GAMES` in `site/cloud.js` and to the check on

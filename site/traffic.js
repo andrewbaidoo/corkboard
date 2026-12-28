@@ -14,7 +14,7 @@ const RANGES = [['today', 1, 'Today', 'yesterday'], ['7', 7, '7 days', 'the week
 const FIGURES = [['visitors', 'Visitors'], ['views', 'Page views'], ['players', 'Played a daily'], ['joined', 'New accounts']];
 const LISTS = [['source', 'Came from'], ['page', 'Pages'], ['country', 'Countries'], ['device', 'Devices']];
 const PAGES = {home: 'Home page', daily: 'Daily', leaderboard: 'Leaderboard', account: 'Account'};
-GAMES.forEach(g => { PAGES[SLUG[g]] = `${NAME[g]}, older puzzles`; PAGES[`${SLUG[g]}-daily`] = `${NAME[g]} of the day`; });
+GAMES.forEach(g => { PAGES[SLUG[g]] = `${NAME[g]} archives`; PAGES[`${SLUG[g]}-daily`] = `${NAME[g]} of the day`; });
 const SOURCES = {direct: 'Typed, bookmark or app', reddit: 'Reddit', google: 'Google', gmail: 'Gmail', x: 'X', facebook: 'Facebook',
   instagram: 'Instagram', bing: 'Bing', linkedin: 'LinkedIn', pinterest: 'Pinterest', youtube: 'YouTube', whatsapp: 'WhatsApp',
   discord: 'Discord', duckduckgo: 'DuckDuckGo', other: 'Somewhere else'};
@@ -154,7 +154,7 @@ function games(d) {
     return el('section', {class: 'tf-game', 'data-game': g}, el('h3', null, NAME[g]),
       el('dl', null, fig('Opened', num(t.opened)), fig('Finished', num(t.finished)), fig('Solved', t.finished ? `${Math.round(100 * t.solved / t.finished)}%` : '–'),
         fig('Mistakes', t.mistakes == null ? '–' : Number(t.mistakes).toLocaleString('en-GB', {minimumFractionDigits: 1}))),
-      el('p', null, older.some(([n]) => n) ? `Older puzzles: ${older.map(([n, w]) => `${num(n)} ${w}`).join(', ')}.` : 'No older puzzles played.'),
+      el('p', null, older.some(([n]) => n) ? `Archives: ${older.map(([n, w]) => `${num(n)} ${w}`).join(', ')}.` : 'Archives: none played.'),
       copied > 0 && el('p', null, copied === 1 ? 'One result copied to share.' : `${num(copied)} results copied to share.`));
   }));
 }
