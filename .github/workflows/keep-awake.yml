@@ -3,6 +3,7 @@
 # puzzles, sign-in and the leaderboards until someone restores it by hand. Once a day this reads both of today's
 # leaderboards through the same public address and key that the site uses, which counts as activity.
 # If a read fails (the database is down or paused), the run fails and GitHub emails the repo's owner.
+# It also has the database turn yesterday's visits into totals, in case nobody has come by since.
 # GitHub also switches off scheduled jobs in a public repo after 60 days without activity, and the daily puzzles
 # never go through this repo. So each run also switches this job back on, which starts that 60-day count again.
 name: Keep the database awake
@@ -38,6 +39,10 @@ jobs:
               "$url/rest/v1/rpc/leaderboard" > /dev/null
             echo "$game: read today's leaderboard"
           done
+          # This isn't counted as a visit, because curl says it is curl. It only closes the days that are over.
+          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 20 --max-time 30 \
+            -H "apikey: $key" -H "Content-Type: application/json" -d '{"p_page":"home"}' "$url/rest/v1/rpc/hit"
+          echo "Closed yesterday's visitor count"
 
   # A job of its own, so it still runs on a day when the database read fails.
   stay-on:

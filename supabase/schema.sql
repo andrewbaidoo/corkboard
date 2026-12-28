@@ -674,7 +674,7 @@ begin
       select * into p from public.profiles where id = uid;   -- made by a call at the same moment, or the name was taken: try again
     end;
   end loop;
-  return jsonb_build_object('guest', false, 'name', p.display_name);
+  return jsonb_build_object('guest', false, 'name', p.display_name) || case when private.is_owner() then '{"owner": true}'::jsonb else '{}'::jsonb end;
 end $$;
 
 create or replace function public.set_display_name(p_name text) returns jsonb
@@ -756,13 +756,250 @@ begin
   return case when found then 'Put back ' || p_name || '''s result for ' || p_game || ' on ' || p_day else 'No such result' end;
 end $$;
 
+-- Traffic ----------------------------------------------------------------------------------
+-- The site's own visitor counts, for its owner. There are no cookies, and nobody is followed from one day to the
+-- next. Each page view notes the page, the site the visitor came from, the country and the kind of device. To count
+-- people as well as views, the visitor's address and browser are scrambled together with a key that is thrown away
+-- when the day is over. The address itself is never written down, and once a day ends only its totals are kept.
+-- traffic_zone is whose midnight ends a day. Views past the two limits aren't counted, so nobody can fill the database.
+alter table private.settings add column if not exists traffic_zone text not null default 'Europe/Amsterdam';
+alter table private.settings add column if not exists views_per_visitor int not null default 500;
+alter table private.settings add column if not exists views_per_day int not null default 100000;
+
+-- The days still being counted, each with its key. A day's row and its views go when its totals are made.
+create table if not exists private.traffic_days (
+  day date primary key,
+  salt bytea not null,
+  sent int not null default 0
+);
+create table if not exists private.views (
+  at timestamptz not null,
+  day date not null,
+  visitor bytea not null,
+  page text not null,
+  did text not null default '',       -- '' for a page view, or what the visitor did there: start, solve, lose or share
+  source text not null default '',    -- where they came from, on the view that began the visit
+  country text not null default '',
+  device text not null default ''
+);
+create index if not exists views_by_visitor on private.views (day, visitor);
+-- What's kept: for each day, the visitors and views in all, and for each page, source, country, device, hour and thing done.
+create table if not exists private.traffic (
+  day date not null,
+  what text not null,
+  name text not null,
+  visitors int not null,
+  views int not null,
+  primary key (day, what, name)
+);
+-- Who may see the numbers. Add yourself in the SQL editor: select private.add_owner('Your Player Name');
+create table if not exists private.owners (user_id uuid primary key references auth.users (id) on delete cascade);
+alter table private.traffic_days enable row level security;
+alter table private.views enable row level security;
+alter table private.traffic enable row level security;
+alter table private.owners enable row level security;
+
+create or replace function private.is_owner() returns boolean
+language sql stable set search_path = '' as $$ select exists (select 1 from private.owners where user_id = auth.uid()) $$;
+
+create or replace function private.add_owner(p_name text) returns text
+language plpgsql volatile set search_path = '' as $$
+declare
+  uid uuid := (select id from public.profiles where lower(display_name) = lower(trim(p_name)));
+begin
+  if uid is null then
+    return 'No player is called ' || p_name;
+  end if;
+  insert into private.owners (user_id) values (uid) on conflict do nothing;
+  return p_name || ' can see the site''s stats';
+end $$;
+
+create or replace function private.traffic_day() returns date
+language sql stable set search_path = '' as $$
+  select (private.clock() at time zone (select traffic_zone from private.settings))::date
+$$;
+
+-- The site a visitor came from, by one name however it was written. Coming back from signing in isn't an arrival.
+create or replace function private.source(p_from text) returns text
+language sql immutable set search_path = '' as $$
+  with s as (select regexp_replace(lower(trim(coalesce(p_from, ''))), '^(www|m|l|lm|out|old|new|mobile|amp)\.', '') as h)
+  select case
+    when h = '' or h = 'corkboard.games' or h = 'accounts.google.com' or h ~ '(^|\.)supabase\.co$' then ''
+    when h !~ '^[a-z0-9][a-z0-9.-]{0,59}$' then 'other'
+    when h in ('mail.google.com', 'com.google.android.gm') then 'gmail'
+    when h ~ '(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$' or h = 'com.google.android.googlequicksearchbox' then 'google'
+    when h ~ '(^|\.)reddit\.com$' or h = 'com.reddit.frontpage' then 'reddit'
+    when h in ('t.co', 'x.com', 'twitter.com') then 'x'
+    when h ~ '(^|\.)(facebook|instagram|bing|linkedin|pinterest|youtube|whatsapp|discord|duckduckgo)\.com$'
+      then substring(h from '(facebook|instagram|bing|linkedin|pinterest|youtube|whatsapp|discord|duckduckgo)\.com$')
+    else h end
+  from s
+$$;
+
+-- One day's totals, from its views.
+create or replace function private.day_totals(p_day date) returns table (what text, name text, visitors int, views int)
+language sql stable set search_path = '' as $$
+  with a as (select * from private.views v where v.day = p_day), v as (select * from a where did = ''), t as (
+    select 'all' as what, '' as name, count(distinct visitor)::int as visitors, count(*)::int as views from v having count(*) > 0
+    union all select 'page', page, count(distinct visitor)::int, count(*)::int from v group by page
+    union all select 'source', source, count(distinct visitor)::int, count(*)::int from v where source <> '' group by source
+    union all select 'country', country, count(distinct visitor)::int, count(*)::int from v where country <> '' group by country
+    union all select 'device', device, count(distinct visitor)::int, count(*)::int from v where device <> '' group by device
+    union all select 'hour', h, count(distinct visitor)::int, count(*)::int
+                from (select visitor, to_char(at at time zone (select traffic_zone from private.settings), 'HH24') as h from v) x group by h
+    union all select 'did', page || ':' || did, count(distinct visitor)::int, count(*)::int from a where did <> '' group by page, did
+  )
+  select what, name, visitors, views
+  from (select t.*, row_number() over (partition by t.what order by t.visitors desc, t.views desc, t.name) as r from t) x
+  where r <= 200
+$$;
+
+-- Turn every day that has ended into totals, and forget its views and its key.
+create or replace function private.close_days() returns void
+language plpgsql volatile set search_path = '' as $$
+declare
+  d date;
+begin
+  for d in select day from private.traffic_days where day < private.traffic_day() order by day for update skip locked loop
+    insert into private.traffic (day, what, name, visitors, views)
+      select d, t.what, t.name, t.visitors, t.views from private.day_totals(d) t
+      on conflict do nothing;
+    delete from private.views where day = d;
+    delete from private.traffic_days where day = d;
+  end loop;
+end $$;
+
+-- The site calls this for each page view, and when a visitor starts, solves or loses an older puzzle or copies a result.
+-- Programs that say they are robots aren't counted.
+create or replace function public.hit(p_page text, p_did text default '', p_from text default '', p_device text default '') returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  head jsonb := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb;
+  agent text := coalesce(head ->> 'user-agent', '');
+  -- Cloudflare, in front of the database, writes cf-connecting-ip itself. x-forwarded-for can begin with anything the caller likes.
+  address text := coalesce(head ->> 'cf-connecting-ip', head ->> 'x-real-ip', split_part(coalesce(head ->> 'x-forwarded-for', ''), ',', 1));
+  v_country text := upper(coalesce(head ->> 'cf-ipcountry', ''));
+  v_day date := private.traffic_day();
+  v_salt bytea;
+  v_sent int;
+  who bytea;
+begin
+  if p_page is null or p_page !~ '^[a-z][a-z-]{0,39}$' or coalesce(p_did, '') !~ '^(|start|solve|lose|share)$' then
+    return;
+  end if;
+  if agent = '' or agent ~* '((?<!cu)bot|crawl|spider|slurp|preview|headless|lighthouse|monitor|curl|wget|python|axios)' then
+    perform private.close_days();   -- the daily keep-awake job comes by this way, so a day is closed even when nobody visits after it
+    return;
+  end if;
+  insert into private.traffic_days as t (day, salt, sent)
+    values (v_day, uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()), 1)
+    on conflict (day) do update set sent = t.sent + 1
+    returning t.salt, t.sent into v_salt, v_sent;
+  if v_sent = 1 then
+    perform private.close_days();   -- a new day has begun
+  end if;
+  if v_sent > (select views_per_day from private.settings) then
+    return;
+  end if;
+  who := substring(sha256(v_salt || convert_to(address || ' ' || agent, 'UTF8')) from 1 for 8);
+  if (select count(*) from private.views where day = v_day and visitor = who) >= (select views_per_visitor from private.settings) then
+    return;
+  end if;
+  insert into private.views (at, day, visitor, page, did, source, country, device)
+    values (private.clock(), v_day, who, p_page, coalesce(p_did, ''), private.source(p_from),
+            case when v_country ~ '^[A-Z]{2}$' and v_country <> 'XX' then v_country else '' end,
+            case when p_device in ('phone', 'tablet', 'computer') then p_device else '' end);
+end $$;
+
+-- Everything the stats page shows, for the last p_days days including today, or since the start when p_days is null.
+-- Visitor counts begin the day the counting went live; players, results and accounts go back to the launch.
+create or replace function public.site_stats(p_days int default 30) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_zone text := (select traffic_zone from private.settings);
+  v_today date := private.traffic_day();
+  v_since date;
+  v_first date;
+  v_launch date;
+  n int;
+  out jsonb;
+begin
+  if not private.is_owner() then
+    raise exception 'Only the site''s owner can see this';
+  end if;
+  perform private.close_days();
+  v_since := least((select min(day) from private.traffic), (select min(day) from private.traffic_days));
+  v_launch := least((select min((started_at at time zone v_zone)::date) from public.plays),
+                    (select min((created_at at time zone v_zone)::date) from public.profiles));
+  v_first := case when p_days is null then coalesce(least(v_since, v_launch), v_today)
+                  else v_today - least(greatest(p_days, 1), 1000) + 1 end;
+  n := v_today - v_first + 1;
+  with t as (
+    select day, what, name, visitors, views from private.traffic where day >= v_first - n
+    union all
+    select v_today, x.what, x.name, x.visitors, x.views from private.day_totals(v_today) x
+  ), p as (
+    select user_id, game, day, status, mistakes, (started_at at time zone v_zone)::date as began, (finished_at at time zone v_zone)::date as ended from public.plays
+  ), o as (
+    select user_id, game, day, (opened_at at time zone v_zone)::date as began from private.opens
+  ), j as (
+    select (created_at at time zone v_zone)::date as began from public.profiles
+  ), played as (
+    select began as day, count(distinct user_id) as players from p group by began
+  ), joined as (
+    select began as day, count(*) as accounts from j group by began
+  ), lists as (
+    select what, name, sum(visitors)::int as visitors, sum(views)::int as views,
+           row_number() over (partition by what order by sum(visitors) desc, sum(views) desc, name) as r
+    from t where day >= v_first and what in ('page', 'source', 'country', 'device', 'did', 'hour') group by what, name
+  )
+  select jsonb_build_object(
+    'zone', v_zone,
+    'today', v_today,
+    'hour', extract(hour from private.clock() at time zone v_zone)::int,
+    'from', v_first,
+    'since', v_since,
+    'now', (select count(distinct visitor) from private.views where at > private.clock() - interval '30 minutes'),
+    'days', (select jsonb_agg(jsonb_build_object(
+                'day', d.day, 'visitors', coalesce(a.visitors, 0), 'views', coalesce(a.views, 0),
+                'players', coalesce(played.players, 0), 'joined', coalesce(joined.accounts, 0)) order by d.day)
+             from (select g::date as day from generate_series(v_first::timestamp, v_today::timestamp, interval '1 day') g) d
+             left join t a on a.day = d.day and a.what = 'all'
+             left join played on played.day = d.day
+             left join joined on joined.day = d.day),
+    'before', jsonb_build_object(
+      'visitors', case when v_since <= v_first - n then (select coalesce(sum(visitors), 0) from t where what = 'all' and day < v_first) end,
+      'views', case when v_since <= v_first - n then (select coalesce(sum(views), 0) from t where what = 'all' and day < v_first) end,
+      'players', case when v_launch <= v_first - n then (select count(distinct user_id) from p where began >= v_first - n and began < v_first) end,
+      'joined', case when v_launch <= v_first - n then (select count(*) from j where began >= v_first - n and began < v_first) end),
+    'players', (select count(distinct user_id) from p where began >= v_first),
+    'back', (select count(*) from (select user_id from p where began >= v_first group by user_id having count(distinct began) > 1) x),
+    'joined', (select count(*) from j where began >= v_first),
+    'accounts', (select count(*) from j),
+    'lists', coalesce((select jsonb_object_agg(what, rows) from (
+                select what, jsonb_agg(jsonb_build_object('name', name, 'visitors', visitors, 'views', views) order by r) as rows
+                from lists where r <= 60 group by what) x), '{}'::jsonb),
+    'games', (select jsonb_object_agg(g, jsonb_build_object(
+                'opened', (select count(*) from (select user_id, day from o where o.game = g and o.began >= v_first
+                                                 union select user_id, day from p where p.game = g and p.began >= v_first) u),
+                'finished', (select count(*) from p where p.game = g and p.status <> 'play' and p.ended >= v_first),
+                'solved', (select count(*) from p where p.game = g and p.status = 'won' and p.ended >= v_first),
+                'mistakes', (select round(avg(p.mistakes), 1) from p where p.game = g and p.status = 'won' and p.ended >= v_first)))
+              from unnest(array['red-herring', 'knot', 'thread-the-needle', 'running-stitch']) g)
+  ) into out;
+  return out;
+end $$;
+
 -- Who may call what ------------------------------------------------------------------------
 revoke all on all functions in schema private from public, anon, authenticated;
 revoke all on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
                        public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date),
-                       public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account()
+                       public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account(),
+                       public.hit(text, text, text, text), public.site_stats(int)
   from public, anon, authenticated;
-grant execute on function public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date) to anon, authenticated;
+grant execute on function public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date),
+                          public.hit(text, text, text, text) to anon, authenticated;
 grant execute on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
-                          public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account()
+                          public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account(),
+                          public.site_stats(int)
   to authenticated;

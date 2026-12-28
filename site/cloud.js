@@ -24,7 +24,7 @@ const GAMES = ['red-herring', 'knot', 'thread-the-needle', 'running-stitch'];   
 let client = null, loading = null, pushTimer = 0;
 const pending = {};
 const listeners = new Set();
-const state = {ready: false, user: null, name: null, callback: null};
+const state = {ready: false, user: null, name: null, owner: false, callback: null};   // owner: may see the site's traffic
 
 // Dates ----------------------------------------------------------------------------------------
 const pad = n => String(n).padStart(2, '0');
@@ -63,7 +63,7 @@ function setUser(session) {
   const u = session && session.user;
   const was = state.user && state.user.id;
   state.user = u ? {id: u.id, email: u.email || u.new_email || '', guest: !!u.is_anonymous} : null;
-  if (!u || u.id !== was) state.name = null;
+  if (!u || u.id !== was) { state.name = null; state.owner = false; }
 }
 
 function load() {
@@ -149,6 +149,7 @@ async function profile() {
   if (!client || !state.user) return null;
   const p = await call('my_profile');
   state.name = p && !p.guest ? p.name : null;
+  state.owner = !!(p && p.owner);
   emit();
   return p;
 }

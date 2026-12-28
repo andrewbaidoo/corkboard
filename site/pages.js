@@ -290,7 +290,7 @@ pages.account = {
             <p class="pg-hint">3 to 24 letters or numbers. Spaces, dots, dashes and underscores are fine.</p>
             <p class="pg-err" data-ref="err" role="alert" hidden></p>
           </form>
-          <div class="pg-actions"><button class="btn" type="button" data-act="data">Download my data</button><button class="btn" type="button" data-act="out">Sign out</button></div>
+          <div class="pg-actions">${s.owner ? '<a class="btn" href="traffic.html">See the site’s traffic</a>' : ''}<button class="btn" type="button" data-act="data">Download my data</button><button class="btn" type="button" data-act="out">Sign out</button></div>
           <p class="pg-small"><a href="privacy.html">How we use your data</a></p>
         </div>
         <div class="pg-block" data-ref="stats"><h2>Your stats</h2><p class="pg-small">Loading…</p></div>

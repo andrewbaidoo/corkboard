@@ -25,6 +25,8 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `site/names.js` | Makes the drawn names move: the eye that follows you, the knot that turns, the thread and the stitches. |
 | `site/pages.js`, `site/pages.css` | The Daily, Leaderboard and Account pages, and how today's puzzles went on the home page. |
 | `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key, the launch date, and the day each newer game's dailies began. |
+| `site/count.js` | Counts visits, without cookies: it sends each page view, and each older puzzle started, solved or lost, to the database. See Traffic below. |
+| `traffic.html`, `site/traffic.js`, `site/traffic.css` | The owner's page with the site's traffic. The page itself is public, but the database only gives the numbers to an owner who is signed in. |
 | `site/feel.js` | The springy movements the games share: tiles gliding, solved groups landing, a mistake falling away, paper at the end. Built on Motion; does nothing with reduced motion. |
 | `site/press.js` | How pressing feels: whatever you hold shrinks a little and springs back, a light buzz on Android phones, a tick on iPhones, and sounds made with Web Audio. The footer switches for sound and vibration live here. Both are on until a player turns them off. |
 | `site/icons.js` | The four arrows and crosses the games use. |
@@ -102,6 +104,23 @@ are loaded separately and are never committed to this public repository.
 
 Tests: `python3 supabase/test/test_db.py supabase/schema.sql` plays the database through on a local
 Postgres with stand-ins for Supabase's sign-in (see `supabase/test/stub.sql`).
+
+### Traffic
+
+`site/count.js` calls `public.hit` for every page view on corkboard.games. The database notes the page, the site the
+visitor came from, the country (from Cloudflare, which sits in front of Supabase) and the kind of device. To count
+people as well as views it hashes the visitor's address and browser with a random key that changes every day, and
+keeps neither. A day runs from midnight to midnight in Amsterdam. When it is over it is boiled down to totals in
+`private.traffic`, and its views and its key are deleted. Browsers that send Do Not Track or Global Privacy Control
+aren't counted, and neither are programs that say they are robots. One visitor counts for at most 500 views a day and
+the whole site for 100,000, so nobody can fill the database; these numbers live in `private.settings`. How the dailies
+go is not sent by the page, because it is already in `public.plays`. The privacy page explains all this to visitors,
+so change it along with the counting.
+
+The numbers are on `traffic.html`, which the owner can also reach from the Account page. To make a player an owner, run
+`select private.add_owner('Player Name')` in the SQL editor. An owner's browser stops being counted the first time it
+opens that page, and a link at the bottom of the page changes that. To see how a post or a newsletter does, share a
+link such as `https://corkboard.games/?from=newsletter`; it shows up in the list under that name.
 
 ### Email
 

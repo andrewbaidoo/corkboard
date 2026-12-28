@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic on Corkboard</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>try{var t=localStorage.getItem('corkboard-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preload" href="fonts/special-gothic-condensed-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/special-gothic-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css?v=2">
+<link rel="stylesheet" href="site/base.css?v=2">
+<link rel="stylesheet" href="site/traffic.css?v=3">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="./" aria-label="Corkboard home">Corkboard</a>
+  <nav class="menu" aria-label="Site"><a class="pill" href="./">Play</a></nav>
+</header>
+<main>
+  <h1>Traffic</h1>
+  <div id="traffic"><p>Loading…</p></div>
+  <noscript><p>This page needs JavaScript.</p></noscript>
+</main>
+<footer class="foot">
+  <div class="foot-in">
+    <nav aria-label="Footer"><a href="./#daily">Daily</a><a href="./#leaderboard">Leaderboard</a><a href="./#account">Account</a><a href="privacy.html">Privacy</a></nav>
+  </div>
+</footer>
+<script src="site/press.js?v=2"></script>
+<script src="site/cloud.js?v=3"></script>
+<script src="site/traffic.js?v=3"></script>
+</body>
+</html>

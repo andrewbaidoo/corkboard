@@ -423,5 +423,128 @@ call(F1, 'select public.delete_my_account()')
 check(owner('select (select count(*) from private.opens where user_id = %s) + (select count(*) from private.guess_rate where user_id = %s)', F1, F1)[0][0] == 0,
       'deleting an account removes its opening times and guess count')
 
+# --- counting visits -------------------------------------------------------------------------
+PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+LAPTOP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
+def visit(address, agent, page, did='', source='', device='phone', country='NL', **more):
+    """One page view, as the site sends it, with the headers Cloudflare adds."""
+    head = {'user-agent': agent, 'cf-connecting-ip': address, 'cf-ipcountry': country, **more}
+    try:
+        with db.transaction():
+            with db.cursor() as c:
+                c.execute('set local role anon')
+                c.execute("select set_config('request.jwt.claims', '{\"role\": \"anon\"}', true), set_config('request.headers', %s, true)",
+                          (json.dumps({k: v for k, v in head.items() if v is not None}),))
+                c.execute('select public.hit(%s, %s, %s, %s)', (page, did, source, device))
+        return None
+    except psycopg.Error as e:
+        return str(e).splitlines()[0]
+def seen(sql='select count(*) from private.views'):
+    return owner(sql)[0][0]
+
+at('09:00:00')
+err = visit('81.20.1.7', PHONE, 'home', source='www.reddit.com')
+check(err is None and seen() == 1, f'a signed-out visitor’s page view is counted ({err})')
+row = owner('select page, did, source, country, device from private.views')[0]
+check(row == ('home', '', 'reddit', 'NL', 'phone'), f'it keeps the page, the site they came from, the country and the device ({row})')
+kept = owner('select v::text from private.views v')[0][0] + owner('select t::text from private.traffic_days t')[0][0]
+check('81.20.1.7' not in kept and 'iPhone' not in kept and b'81.20.1.7'.hex() not in kept, 'the address and the browser are not written down')
+visit('81.20.1.7', PHONE, 'hoodwink-daily')
+visit('81.20.1.7', LAPTOP, 'home', source='direct', device='computer')
+visit('90.1.2.3', LAPTOP, 'home', source='news.ycombinator.com', device='computer', country='US')
+check(seen('select count(distinct visitor) from private.views') == 3 and seen() == 4, 'the same browser at the same address is one visitor, anything else is another')
+for agent, label in ((None, 'no browser at all'), ('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Googlebot'),
+                     ('Mozilla/5.0 HeadlessChrome/143.0', 'a headless browser'), ('curl/8.5.0', 'curl')):
+    visit('66.249.66.1', agent, 'home')
+    check(seen() == 4, f'{label} is not counted')
+visit('90.1.2.4', 'Mozilla/5.0 (Linux; Android 9; CUBOT_X19) AppleWebKit/537.36 Chrome/96.0 Mobile Safari/537.36', 'home', source='')
+check(seen() == 5, 'a phone made by Cubot is')
+for bad in ('Home', '../etc', 'a' * 41, '<script>', '', None):
+    visit('90.1.2.3', LAPTOP, bad)
+visit('90.1.2.3', LAPTOP, 'home', did='explode')
+check(seen() == 5, 'made-up pages and actions are not counted')
+visit('90.1.2.3', LAPTOP, 'knot', did='solve', device='toaster')
+check(owner("select page, did, device from private.views where did <> ''") == [('knot', 'solve', '')], 'solving an older puzzle is noted, and an unknown device is left blank')
+visit('90.1.2.3', LAPTOP, 'daily', device='computer', country='US', **{'x-forwarded-for': '6.6.6.6, 90.1.2.3'})
+check(seen('select count(distinct visitor) from private.views') == 4, 'a made-up forwarded address does not make a new visitor')
+for said, want in (('www.google.com', 'google'), ('google.co.uk', 'google'), ('accounts.google.com', ''), ('mail.google.com', 'gmail'), ('old.reddit.com', 'reddit'),
+                   ('com.reddit.frontpage', 'reddit'), ('out.reddit.com', 'reddit'), ('t.co', 'x'), ('l.facebook.com', 'facebook'), ('Corkboard.Games', ''),
+                   ('jeyvkqwwvushwuhtwcqo.supabase.co', ''), ('www.nrc.nl', 'nrc.nl'), ('direct', 'direct'), ('newsletter', 'newsletter'),
+                   ('notgoogle.evil.com', 'notgoogle.evil.com'), ('<b>x</b>', 'other'), ('x' * 80, 'other'), ('', ''), (None, '')):
+    got = seen_as = owner('select private.source(%s)', said)[0][0]
+    check(got == want, f'{str(said)[:34]!r} counts as {want!r} ({got!r})')
+owner('update private.settings set views_per_visitor = 6')
+for _ in range(9):
+    visit('70.7.7.7', PHONE, 'home')
+check(owner("select max(n) from (select count(*) n from private.views group by visitor) x")[0][0] == 6, 'one visitor can only be counted so many times a day')
+before = seen()
+owner('update private.settings set views_per_visitor = 500, views_per_day = (select sent from private.traffic_days) + 1')
+visit('70.7.7.8', PHONE, 'home')
+visit('70.7.7.9', PHONE, 'home')
+check(seen() == before + 1, 'and one day only so many views')
+owner('update private.settings set views_per_day = 100000')
+
+# Who may see the numbers
+raises('anon', 'select public.site_stats(7)', 'permission denied', 'a signed-out visitor cannot ask for the stats')
+raises(A, 'select public.site_stats(7)', "Only the site's owner", 'nor can a signed-in player who is not the owner')
+raises(D, 'select public.site_stats(7)', "Only the site's owner", 'nor can a guest')
+for t in ('views', 'traffic', 'traffic_days', 'owners'):
+    raises(A, f'select count(*) from private.{t}', 'permission denied', f'players cannot read private.{t}')
+raises(A, 'insert into private.owners values (%s)', 'permission denied', 'players cannot make themselves owners', A)
+raises(A, "select private.add_owner('Ann')", 'permission denied', 'or ask to be one')
+prof, err = call(A, 'select public.my_profile()')
+check(err is None and 'owner' not in prof, f'a player’s profile says nothing about owning the site ({err or prof})')
+name = prof['name']
+check(owner('select private.add_owner(%s)', 'Nobody Here')[0][0] == 'No player is called Nobody Here', 'add_owner says when a name is unknown')
+check('can see' in owner('select private.add_owner(%s)', name.upper())[0][0], 'add_owner takes a player name in any capitals')
+prof, err = call(A, 'select public.my_profile()')
+check(err is None and prof == {'guest': False, 'name': name, 'owner': True}, f'and then their profile says so ({err or prof})')
+
+st, err = call(A, 'select public.site_stats(1)')
+check(err is None and len(st['days']) == 1 and st['days'][0]['visitors'] == 6 and st['days'][0]['views'] == 13 and st['now'] == 6,
+      f"today's visitors and views ({err or (st['days'], st['now'])})")
+check(st['hour'] in (10, 11) and st['zone'] == 'Europe/Amsterdam', f"it is an hour or two later there than in UTC ({st['hour']})")
+lists = st['lists'] if st else {}
+check({x['name']: x['visitors'] for x in lists['source']} == {'reddit': 1, 'direct': 1, 'news.ycombinator.com': 1}, f"where they came from ({lists.get('source')})")
+check(lists['page'][0]['name'] == 'home' and {x['name'] for x in lists['page']} == {'home', 'hoodwink-daily', 'daily'}, f"the pages, most visited first ({lists.get('page')})")
+check(lists['did'] == [{'name': 'knot:solve', 'visitors': 1, 'views': 1}], f"what they did ({lists.get('did')})")
+check({x['name']: x['visitors'] for x in lists['country']} == {'NL': 5, 'US': 1}, f"the countries ({lists.get('country')})")
+check(lists['hour'] == [{'name': '10', 'visitors': 6, 'views': 13}] or lists['hour'][0]['name'] == '11', f"the hour, on the owner's clock ({lists.get('hour')})")
+g = st['games']['red-herring']
+done_today = owner("select count(*), count(*) filter (where status = 'won') from public.plays where game = 'red-herring' and status <> 'play' and finished_at >= private.clock() - interval '9 hours'")[0]
+check(g['finished'] == done_today[0] and g['solved'] == done_today[1] and g['opened'] >= g['finished'], f'how the dailies went ({g}, {done_today})')
+
+# The day turns at midnight in Amsterdam, and only totals are left of the day before
+old_who = owner('select distinct visitor from private.views order by 1')
+owner("update private.settings set test_clock = ((private.traffic_day() + 1)::timestamp at time zone 'Europe/Amsterdam') - interval '1 minute'")
+visit('81.20.1.7', PHONE, 'account')
+check(owner('select count(*) from private.traffic_days')[0][0] == 1 and owner('select count(*) from private.traffic')[0][0] == 0, 'a minute before midnight in Amsterdam it is still the same day')
+owner("update private.settings set test_clock = test_clock + interval '2 minutes'")
+visit('81.20.1.7', PHONE, 'home', source='direct')
+check(owner("select visitors, views from private.traffic where what = 'all'") == [(6, 14)], f"the first visit after midnight makes yesterday's totals ({owner('select * from private.traffic')[:3]})")
+check(seen() == 1 and owner('select count(*) from private.traffic_days')[0][0] == 1, 'yesterday’s views and its key are gone')
+check(owner('select visitor from private.views')[0] not in old_who, 'the same visitor has a new code the next day')
+owner("update private.settings set test_clock = test_clock + interval '1 day'")
+visit('20.1.1.1', 'curl/8.5.0', 'home')
+check(seen() == 0 and owner('select count(*) from private.traffic_days')[0][0] == 0 and owner("select count(*) from private.traffic where what = 'all'")[0][0] == 2,
+      'the daily keep-awake job closes a finished day without counting itself')
+visit('81.20.1.7', PHONE, 'home')
+owner("update private.settings set test_clock = test_clock + interval '2 days'")
+st, err = call(A, 'select public.site_stats(7)')
+check(err is None and seen() == 0 and [d['visitors'] for d in st['days']] == [0, 0, 6, 1, 1, 0, 0], f"looking at the stats closes finished days too, and quiet days are zero ({err or [d['visitors'] for d in st['days']]})")
+check(st['before']['visitors'] is None and st['since'] == st['days'][2]['day'], f"there's nothing to compare with before counting began ({st['before']}, {st['since']})")
+st, err = call(A, 'select public.site_stats(2)')
+check(err is None and st['before'] == {'visitors': 2, 'views': 2, 'players': 0, 'joined': 0}, f'two days compare with the two before ({err or st["before"]})')
+st, err = call(A, 'select public.site_stats(null)')
+check(err is None and st['from'] <= st['since'] and st['players'] >= 3 and st['back'] >= 0 and st['accounts'] == owner('select count(*) from public.profiles')[0][0],
+      f"since the start: {err or (st['from'], st['players'], st['back'], st['accounts'])}")
+check(sum(d['visitors'] for d in st['days']) == 8 and len(st['days']) <= 400, 'and every day is there once')
+owner('delete from private.traffic')
+owner(f"insert into private.traffic select private.traffic_day() - 1, 'source', 'spam' || i, 1, 1 from generate_series(1, 90) i")
+st, err = call(A, 'select public.site_stats(7)')
+check(err is None and len(st['lists']['source']) == 60, 'a long list is cut at sixty')
+call(A, 'select public.delete_my_account()')
+check(owner('select count(*) from private.owners')[0][0] == 0, 'an owner who deletes their account is an owner no more')
+
 print('\nAll database checks passed.' if not fails else f'\n{len(fails)} FAILED')
 sys.exit(1 if fails else 0)

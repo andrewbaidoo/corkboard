@@ -104,8 +104,9 @@
 <script src="games/kit.js?v=2"></script>
 <script src="games/thread-the-needle.js?v=2"></script>
 <script src="games/running-stitch.js?v=2"></script>
-<script src="site/cloud.js?v=2"></script>
-<script src="site/pages.js?v=2"></script>
+<script src="site/cloud.js?v=3"></script>
+<script src="site/count.js?v=3"></script>
+<script src="site/pages.js?v=3"></script>
 <script>
 {
 const site = window.Corkboard = window.Corkboard || {};
@@ -232,6 +233,7 @@ function route() {
   }
   const r = parse();
   shown = where(r);
+  if (site.count && !signingIn) site.count.page(r.view === 'game' ? SLUG[r.id] + (r.daily ? '-daily' : '') : r.name || 'home');
   if (r.view !== 'home' && stopToday) { stopToday(); stopToday = null; }
   if (r.view === 'game') {
     unmountPage();
@@ -243,10 +245,11 @@ function route() {
     if (!def) { stage.innerHTML = '<p class="oops">This game didn’t load. Reload the page to try again.</p>'; return; }
     ctlId = r.id;
     ctlKey = key;
+    if (site.count && !r.daily) site.count.opened(saved(r.id));
     ctl = def.mount(stage, r.daily ? {daily: dailyOpts(r.id, r.daily)} : {
       caseIndex: r.n ? r.n - 1 : null, saved: hot[r.id],
       onCase: n => setHash(`${SLUG[r.id]}-${n}`),
-      onSave: data => { if (cloud) cloud.queueSave(r.id, data); }
+      onSave: data => { if (cloud) cloud.queueSave(r.id, data); if (site.count) site.count.saved(SLUG[r.id], data); }
     });
     scrollTo(0, 0);
   } else if (r.view === 'page') {
