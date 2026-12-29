@@ -295,7 +295,7 @@ const daily = {
 };
 
 site.cloud = {
-  CONFIG, state, on, load, guest, rpc, profile, setName, sendLink, google, signOut, deleteAccount, myData,
+  CONFIG, state, on, load, guest, rpc, client: () => client, profile, setName, sendLink, google, signOut, deleteAccount, myData,
   queueSave, flush, syncPractice, daily, afterSignIn, hasStoredSession, isCallback, friendly,
   dates: {today, shift, number, dayOf, start, pretty, untilTomorrow, launch: CONFIG.launch}
 };

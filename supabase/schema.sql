@@ -652,6 +652,223 @@ begin
   return out;
 end $$;
 
+-- Playing with friends ---------------------------------------------------------------------
+-- For multiplayer.html. A match is named by two words. It has a head (which game, which round) and parts: seat/a to seat/h
+-- for the players, and claims, which are things only one player can have. v goes up with every change, so a page can ask for
+-- whatever is new since the last one it saw. The pages tell each other about changes over a live channel, and can always
+-- ask here instead. Nothing here counts towards a leaderboard. A match nobody has touched for 30 days is deleted.
+create table if not exists private.matches (
+  code text primary key check (code ~ '^[a-z]{3,10}-[a-z]{3,10}$'),
+  head jsonb not null check (jsonb_typeof(head) = 'object'),
+  head_v int not null,
+  v int not null,
+  made_by uuid references auth.users (id) on delete set null,
+  made timestamptz not null,
+  touched timestamptz not null
+);
+create index if not exists matches_touched on private.matches (touched);
+create index if not exists matches_made on private.matches (made_by, made);
+alter table private.matches enable row level security;
+
+create table if not exists private.match_parts (
+  code text not null references private.matches (code) on delete cascade,
+  part text not null check (part ~ '^(seat/[a-h]|claim/[a-z0-9-]{1,20})$'),
+  user_id uuid references auth.users (id) on delete cascade,   -- whose seat it is; nobody's for a computer player or a claim
+  data jsonb,   -- null once a seat has been given up
+  v int not null,
+  primary key (code, part)
+);
+create index if not exists match_parts_user on private.match_parts (user_id);
+alter table private.match_parts enable row level security;
+
+-- How many times each player has asked in the current minute, and how many codes they tried in the last hour that don't exist.
+create table if not exists private.match_rate (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  window_start timestamptz not null,
+  n int not null,
+  hour_start timestamptz not null,
+  misses int not null
+);
+alter table private.match_rate enable row level security;
+
+-- What a player puts in their seat. Names go through the same filter as the leaderboard's.
+create or replace function private.match_seat(p_data jsonb) returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare
+  n text := btrim(regexp_replace(coalesce(p_data ->> 'name', ''), '\s+', ' ', 'g'));
+begin
+  if coalesce(jsonb_typeof(p_data), '') <> 'object' or length(p_data::text) > 12000 then
+    raise exception 'That’s too much for one game';
+  end if;
+  if n = '' or private.name_blocked(n) then
+    n := 'Player';
+  end if;
+  return p_data || jsonb_build_object('name', left(n, 14));
+end $$;
+
+-- What has changed in a match since p_since, and which seats are this player's.
+create or replace function private.match_news(p_code text, p_since int, p_uid uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object(
+      'v', m.v,
+      'since', p_since,
+      'seats', coalesce((select jsonb_object_agg(right(p.part, 1), p.data) from private.match_parts p
+                         where p.code = m.code and p.v > p_since and p.part like 'seat/%'), '{}'::jsonb),
+      'claims', coalesce((select jsonb_object_agg(substr(p.part, 7), p.data) from private.match_parts p
+                          where p.code = m.code and p.v > p_since and p.part like 'claim/%'), '{}'::jsonb),
+      'yours', coalesce((select jsonb_agg(right(p.part, 1) order by p.part) from private.match_parts p
+                         where p.code = m.code and p.user_id = p_uid and p.data is not null), '[]'::jsonb))
+    || case when m.head_v > p_since then jsonb_build_object('head', m.head) else '{}'::jsonb end
+  from private.matches m where m.code = p_code
+$$;
+
+-- Begin a match under two words of the page's choosing, with the player who made it in the first seat. Null if they're taken.
+create or replace function public.start_match(p_code text, p_head jsonb, p_seat jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Sign in to play with friends';
+  end if;
+  if coalesce(p_code, '') !~ '^[a-z]{3,10}-[a-z]{3,10}$' or coalesce(jsonb_typeof(p_head), '') <> 'object' or length(p_head::text) > 8000 then
+    raise exception 'That isn’t a game';
+  end if;
+  delete from private.matches where touched < private.clock() - interval '30 days';
+  if (select count(*) from private.matches where made_by = uid and made > private.clock() - interval '1 day') >= 40 then
+    raise exception 'That’s a lot of new games for one day. Try again tomorrow.';
+  end if;
+  -- However many games there are, they can't crowd out the rest of the site.
+  if pg_catalog.pg_total_relation_size('private.match_parts'::regclass) > 150000000 then
+    raise exception 'Too many games are going on just now. Try again later.';
+  end if;
+  insert into private.matches (code, head, head_v, v, made_by, made, touched)
+    values (p_code, p_head, 1, 1, uid, private.clock(), private.clock()) on conflict (code) do nothing;
+  if not found then
+    return null;
+  end if;
+  insert into private.match_parts (code, part, user_id, data, v) values (p_code, 'seat/a', uid, private.match_seat(p_seat), 1);
+  return private.match_news(p_code, 0, uid);
+end $$;
+
+-- Everything else a page does with a match, in one call: p_do is a list of changes to make, in order (none, to just look),
+-- and the answer is everything new since p_since. The changes:
+--   {"do": "sit", "data": {...}, "max": 2}      take the first free seat; answers with its letter, or null when it's full
+--   {"do": "head", "data": {...}}               set these fields of the head
+--   {"do": "seat", "id": "a", "data": {...}}    write your own seat, or a computer player's; false if it's somebody else's
+--   {"do": "leave", "id": "a"}                  give up your own seat, or take a computer player out
+--   {"do": "claim", "id": "0-3", "data": {...}} be the first to take something; true, or false if somebody already has it
+create or replace function public.play_match(p_code text, p_since int default 0, p_do jsonb default '[]'::jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  m private.matches;
+  r private.match_rate;
+  p private.match_parts;
+  x jsonb;
+  d jsonb;
+  k text;
+  id text;
+  spot text;
+  inside boolean;
+  done boolean;
+  changed boolean := false;
+  head_changed boolean := false;
+  did jsonb := '[]'::jsonb;
+begin
+  if uid is null then
+    raise exception 'Sign in to play with friends';
+  end if;
+  insert into private.match_rate as t (user_id, window_start, n, hour_start, misses) values (uid, private.clock(), 1, private.clock(), 0)
+  on conflict (user_id) do update
+    set window_start = case when t.window_start <= private.clock() - interval '1 minute' then private.clock() else t.window_start end,
+        n = case when t.window_start <= private.clock() - interval '1 minute' then 1 else t.n + 1 end,
+        hour_start = case when t.hour_start <= private.clock() - interval '1 hour' then private.clock() else t.hour_start end,
+        misses = case when t.hour_start <= private.clock() - interval '1 hour' then 0 else t.misses end
+  returning * into r;
+  if r.n > 900 then
+    raise exception 'That’s too much at once. Wait a minute and try again.';
+  end if;
+  inside := exists (select 1 from private.match_parts q where q.code = p_code and q.user_id = uid and q.data is not null);
+  -- Guessing at other people's codes gets nowhere.
+  if inside or r.misses < 40 then
+    select * into m from private.matches where code = p_code;
+  end if;
+  if m.code is null then
+    update private.match_rate set misses = misses + 1 where user_id = uid;
+    return jsonb_build_object('missing', true);
+  end if;
+  if coalesce(jsonb_typeof(p_do), '') <> 'array' or jsonb_array_length(p_do) > 40 then
+    raise exception 'That isn’t a move';
+  end if;
+  if jsonb_array_length(p_do) = 0 then
+    return private.match_news(p_code, coalesce(p_since, 0), uid);
+  end if;
+
+  select * into m from private.matches where code = p_code for update;   -- one change at a time from here
+  if not found then
+    return jsonb_build_object('missing', true);
+  end if;
+  for x in select value from jsonb_array_elements(p_do) loop
+    k := x ->> 'do';
+    id := coalesce(x ->> 'id', '');
+    d := x -> 'data';
+    done := false;
+    if k = 'sit' then
+      select chr(96 + g) into spot from generate_series(1, least(greatest(coalesce((x ->> 'max')::int, 2), 1), 8)) g
+        where not exists (select 1 from private.match_parts q where q.code = p_code and q.part = 'seat/' || chr(96 + g) and q.data is not null)
+        order by g limit 1;
+      if spot is not null then
+        insert into private.match_parts as q (code, part, user_id, data, v) values (p_code, 'seat/' || spot, uid, private.match_seat(d), m.v + 1)
+          on conflict (code, part) do update set user_id = excluded.user_id, data = excluded.data, v = excluded.v;
+        inside := true;
+        changed := true;
+      end if;
+      did := did || jsonb_build_array(spot);
+      continue;
+    end if;
+    if not inside then
+      raise exception 'You aren’t in this game';
+    end if;
+    if k = 'head' then
+      if coalesce(jsonb_typeof(d), '') <> 'object' or length((m.head || d)::text) > 8000 then
+        raise exception 'That’s too much for one game';
+      end if;
+      m.head := m.head || d;
+      done := true;
+      head_changed := true;
+    elsif k in ('seat', 'leave') and id ~ '^[a-h]$' then
+      select * into p from private.match_parts q where q.code = p_code and q.part = 'seat/' || id;
+      -- your own, a computer player's, or an empty one that a computer player is taking
+      if p.data is not null then
+        done := p.user_id = uid or (p.user_id is null and p.data ->> 'bot' = 'true');
+      else
+        done := k = 'seat' and d ->> 'bot' = 'true';
+      end if;
+      done := coalesce(done, false);
+      if done then
+        insert into private.match_parts as q (code, part, user_id, data, v)
+          values (p_code, 'seat/' || id, p.user_id, case when k = 'seat' then private.match_seat(d) end, m.v + 1)
+          on conflict (code, part) do update set data = excluded.data, v = excluded.v, user_id = case when k = 'leave' then null else excluded.user_id end;
+      end if;
+    elsif k = 'claim' and id ~ '^[a-z0-9-]{1,20}$' and coalesce(jsonb_typeof(d), '') = 'object' and length(d::text) <= 500 then
+      if (select count(*) from private.match_parts q where q.code = p_code and q.part like 'claim/%') < 600 then
+        insert into private.match_parts (code, part, data, v) values (p_code, 'claim/' || id, d, m.v + 1) on conflict (code, part) do nothing;
+        done := found;
+      end if;
+    else
+      raise exception 'That isn’t a move';
+    end if;
+    changed := changed or done;
+    did := did || to_jsonb(done);
+  end loop;
+  if changed then
+    update private.matches set head = m.head, v = m.v + 1, head_v = case when head_changed then m.v + 1 else head_v end, touched = private.clock()
+      where code = p_code;
+  end if;
+  return private.match_news(p_code, coalesce(p_since, 0), uid) || jsonb_build_object('did', did);
+end $$;
+
 -- Accounts ---------------------------------------------------------------------------------
 -- A signed-in player's name, made the first time it is asked for. Guests (anonymous sign-ins) have none.
 create or replace function public.my_profile() returns jsonb
@@ -708,7 +925,9 @@ language sql stable security definer set search_path = '' as $$
     'profile', (select to_jsonb(p) from public.profiles p where p.id = auth.uid()),
     'daily_results', coalesce((select jsonb_agg(to_jsonb(pl) - 'user_id' order by pl.day, pl.game) from public.plays pl where pl.user_id = auth.uid()), '[]'::jsonb),
     'dailies_opened', coalesce((select jsonb_agg(to_jsonb(o) - 'user_id' order by o.day, o.game) from private.opens o where o.user_id = auth.uid()), '[]'::jsonb),
-    'practice_progress', coalesce((select jsonb_agg(to_jsonb(s) - 'user_id') from public.saves s where s.user_id = auth.uid()), '[]'::jsonb))
+    'practice_progress', coalesce((select jsonb_agg(to_jsonb(s) - 'user_id') from public.saves s where s.user_id = auth.uid()), '[]'::jsonb),
+    'games_with_friends', coalesce((select jsonb_agg(jsonb_build_object('code', q.code, 'game', m.head ->> 'game', 'last_move', m.touched, 'you', q.data) order by m.touched, q.code, q.part)
+      from private.match_parts q join private.matches m on m.code = q.code where q.user_id = auth.uid() and q.data is not null), '[]'::jsonb))
 $$;
 
 -- Delete the account and everything linked to it.
@@ -995,11 +1214,12 @@ revoke all on all functions in schema private from public, anon, authenticated;
 revoke all on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
                        public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date),
                        public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account(),
-                       public.hit(text, text, text, text), public.site_stats(int)
+                       public.hit(text, text, text, text), public.site_stats(int),
+                       public.start_match(text, jsonb, jsonb), public.play_match(text, int, jsonb)
   from public, anon, authenticated;
 grant execute on function public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date),
                           public.hit(text, text, text, text) to anon, authenticated;
 grant execute on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
                           public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account(),
-                          public.site_stats(int)
+                          public.site_stats(int), public.start_match(text, jsonb, jsonb), public.play_match(text, int, jsonb)
   to authenticated;

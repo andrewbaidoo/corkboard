@@ -546,5 +546,118 @@ check(err is None and len(st['lists']['source']) == 60, 'a long list is cut at s
 call(A, 'select public.delete_my_account()')
 check(owner('select count(*) from private.owners')[0][0] == 0, 'an owner who deletes their account is an owner no more')
 
+# Playing with friends -----------------------------------------------------------------------
+owner("update private.settings set test_clock = now()")
+F, G, H = (str(uuid.uuid4()) for _ in range(3))
+GUESTS |= {F, G, H}
+for u in (F, G, H):
+    owner('insert into auth.users (id, is_anonymous) values (%s, true)', u)
+START, PLAY = 'select public.start_match(%s, %s::jsonb, %s::jsonb)', 'select public.play_match(%s, %s, %s::jsonb)'
+def start(who, code, head=None, seat=None):
+    return call(who, START, code, json.dumps(head or {'game': 'trap', 'seed': 7}), json.dumps(seat or {'name': 'Bea'}))
+def play(who, code, since=0, *do):
+    return call(who, PLAY, code, since, json.dumps(list(do)))
+
+m, err = start(F, 'swift-otter')
+check(err is None and m['v'] == 1 and m['yours'] == ['a'] and m['head'] == {'game': 'trap', 'seed': 7} and m['seats'] == {'a': {'name': 'Bea'}}, f'a guest starts a match and gets the first seat ({err or m})')
+check(start(G, 'swift-otter') == (None, None), 'two words that are taken answer with nothing')
+m, err = play(G, 'swift-otter')
+check(err is None and m['yours'] == [] and m['seats']['a'] == {'name': 'Bea'}, f'somebody with the code can look ({err or m})')
+raises(G, PLAY, 'You aren’t in this game', 'but not change anything before sitting down', 'swift-otter', 1, json.dumps([{'do': 'head', 'data': {'x': 1}}]))
+m, err = play(G, 'swift-otter', 1, {'do': 'sit', 'data': {'name': '  Kofi   A '}, 'max': 2})
+check(err is None and m['did'] == ['b'] and m['yours'] == ['b'] and m['seats'] == {'b': {'name': 'Kofi A'}} and 'head' not in m and m['v'] == 2, f'the second player gets seat b and hears only what is new ({err or m})')
+m, err = play(H, 'swift-otter', 0, {'do': 'sit', 'data': {'name': 'Late'}, 'max': 2})
+check(err is None and m['did'] == [None] and m['v'] == 2, f'a full match has no seat for a third ({err or m})')
+m, err = play(F, 'swift-otter', 2, {'do': 'seat', 'id': 'a', 'data': {'name': 'Bea', 'rounds': [{'bait': 'TANGO'}]}}, {'do': 'head', 'data': {'round': 1}}, {'do': 'head', 'data': {'seed': 9}})
+check(err is None and m['did'] == [True, True, True] and m['v'] == 3 and m['head'] == {'game': 'trap', 'seed': 9, 'round': 1}, f'several changes at once are one step ({err or m})')
+m, err = play(G, 'swift-otter', 2)
+check(err is None and m['since'] == 2 and m['seats'] == {'a': {'name': 'Bea', 'rounds': [{'bait': 'TANGO'}]}} and m['head']['round'] == 1, f'and the other player gets them ({err or m})')
+m, err = play(G, 'swift-otter', 3, {'do': 'seat', 'id': 'a', 'data': {'name': 'Mine now'}})
+check(err is None and m['did'] == [False] and m['v'] == 3 and m['seats'] == {}, f"nobody writes in somebody else's seat ({err or m})")
+m, err = play(G, 'swift-otter', 3, {'do': 'leave', 'id': 'a'})
+check(err is None and m['did'] == [False], f'or takes them out ({err or m})')
+m, err = play(F, 'swift-otter', 3, {'do': 'seat', 'id': 'c', 'data': {'name': 'Robo', 'bot': True}}, {'do': 'seat', 'id': 'd', 'data': {'name': 'Ghost'}})
+check(err is None and m['did'] == [True, False] and m['seats'] == {'c': {'name': 'Robo', 'bot': True}} and m['yours'] == ['a'], f'a player can add a computer player, but nobody else ({err or m})')
+m, err = play(G, 'swift-otter', 4, {'do': 'seat', 'id': 'c', 'data': {'name': 'Robo', 'bot': True, 'p': 1}}, {'do': 'claim', 'id': '0-3', 'data': {'by': 'c'}}, {'do': 'claim', 'id': '0-3', 'data': {'by': 'b'}})
+check(err is None and m['did'] == [True, True, False] and m['claims'] == {'0-3': {'by': 'c'}}, f'anybody in the match can move the computer, and only the first claim counts ({err or m})')
+m, err = play(F, 'swift-otter', 4, {'do': 'claim', 'id': '0-3', 'data': {'by': 'a'}}, {'do': 'leave', 'id': 'c'})
+check(err is None and m['did'] == [False, True] and m['claims'] == {'0-3': {'by': 'c'}} and m['seats'] == {'c': None}, f'a late claim fails, and a seat that empties says so ({err or m})')
+m, err = play(H, 'swift-otter', 0, {'do': 'sit', 'data': {'name': 'Late'}, 'max': 4})
+check(err is None and m['did'] == ['c'] and m['yours'] == ['c'], f'an empty seat can be taken again ({err or m})')
+m, err = play(F, 'swift-otter', 0, {'do': 'sit', 'data': {'name': 'Both'}, 'max': 4})
+check(err is None and m['did'] == ['d'] and m['yours'] == ['a', 'd'], f'one player can hold two seats, to try both sides ({err or m})')
+m, err = play(H, 'swift-otter', m['v'], {'do': 'leave', 'id': 'c'})
+m, err = play(H, 'swift-otter', 0)
+check(err is None and m['yours'] == [] and m['seats']['c'] is None, f'a player can leave ({err or m})')
+raises(H, PLAY, 'You aren’t in this game', 'and then can’t change anything', 'swift-otter', 1, json.dumps([{'do': 'head', 'data': {'x': 1}}]))
+
+for bad, why in (([{'do': 'head', 'data': [1]}], 'too much'), ([{'do': 'head', 'data': {'x': 'y' * 9000}}], 'too much'), ([{'do': 'seat', 'id': 'a', 'data': {'x': 'y' * 13000}}], 'too much'),
+                 ([{'do': 'seat', 'id': 'z', 'data': {}}], 'a move'), ([{'do': 'claim', 'id': 'A b', 'data': {}}], 'a move'), ([{'do': 'dance'}], 'a move'), ({'do': 'head'}, 'a move'), ([{'do': 'leave', 'id': 'c'}] * 41, 'a move')):
+    before = owner("select v from private.matches where code = 'swift-otter'")[0][0]
+    v, err = call(F, PLAY, 'swift-otter', 0, json.dumps(bad))
+    check(err is not None and why in err and owner("select v from private.matches where code = 'swift-otter'")[0][0] == before, f'refused, and nothing changes: {str(bad)[:46]} ({err})')
+for code, head, seat in (('Swift-Otter', {}, {}), ('one-two-three', {}, {}), ('swiftotter', {}, {}), ('swift-badger', [], {}), ('swift-badger', {'x': 'y' * 9000}, {}), ('swift-badger', {}, []), ('swift-badger', {}, {'x': 'y' * 13000})):
+    v, err = call(F, START, code, json.dumps(head), json.dumps(seat))
+    check(err is not None, f'no match from {code} {str(head)[:12]} {str(seat)[:12]} ({err})')
+check(owner("select count(*) from private.matches where code = 'swift-badger'")[0][0] == 0, 'and none of those left anything behind')
+owner("insert into private.blocked_words values ('rudeword') on conflict do nothing")
+m, err = start(G, 'calm-badger', seat={'name': 'RudeWord'})
+check(err is None and m['seats']['a']['name'] == 'Player', f'a rude name becomes Player ({err or m})')
+m, err = play(G, 'calm-badger', 1, {'do': 'seat', 'id': 'a', 'data': {'name': 'A very long name indeed'}})
+check(err is None and m['seats']['a']['name'] == 'A very long na', f'long names are cut ({err or m})')
+
+raises('anon', START, 'permission denied', 'signed-out visitors can’t start a match', 'warm-otter', '{}', '{}')
+raises('anon', PLAY, 'permission denied', 'or look at one', 'swift-otter', 0, '[]')
+for t in ('matches', 'match_parts', 'match_rate'):
+    raises(F, f'select count(*) from private.{t}', 'permission denied', f'players cannot read private.{t}')
+raises(F, "select private.match_news('swift-otter', 0, null)", 'permission denied', 'or call what is behind it')
+
+# Two players reach for the same thing, and for the last seat, at the same moment
+import threading
+start(F, 'quick-otter'); play(G, 'quick-otter', 0, {'do': 'sit', 'data': {'name': 'G'}, 'max': 2})
+got = {}
+def reach(who, i, do):
+    with psycopg.connect(DSN + ' dbname=cork_test', autocommit=True) as c2, c2.transaction(), c2.cursor() as c:
+        c.execute('set local role authenticated')
+        c.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps({'sub': who, 'role': 'authenticated', 'is_anonymous': True}),))
+        gate.wait()
+        c.execute(PLAY, ('quick-otter', 0, json.dumps([do])))
+        got[who, i] = c.fetchone()[0]['did'][0]
+wins = []
+for i in range(25):
+    gate = threading.Barrier(2)
+    ts = [threading.Thread(target=reach, args=(u, i, {'do': 'claim', 'id': f'r-{i}', 'data': {'by': u[:4]}})) for u in (F, G)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    wins.append((got.get((F, i)), got.get((G, i))))
+check(all(sorted(w) == [False, True] for w in wins), f'when two reach at once, exactly one gets it, 25 times out of 25 ({sum(w[0] for w in wins)} to {sum(w[1] for w in wins)})')
+check(owner("select v from private.matches where code = 'quick-otter'")[0][0] == 2 + 25, 'and each step counts once')
+
+# Limits, forgetting and leaving
+for i in range(45):
+    v, err = play(H, f'{"abcdefghij"[i % 10] * 4}-{"klmno"[i // 10] * 4}')
+check(v == {'missing': True} and owner('select misses from private.match_rate where user_id = %s', H)[0][0] == 45, f'a code that isn’t there says so ({v})')
+check(play(H, 'swift-otter')[0] == {'missing': True}, 'after forty wrong codes in an hour, no code works')
+check(play(F, 'swift-otter')[0].get('yours') == ['a', 'd'], 'which doesn’t bother anybody who is playing')
+owner("update private.settings set test_clock = test_clock + interval '61 minutes'")
+check('seats' in play(H, 'swift-otter')[0], 'an hour later they can try again')
+play(F, 'swift-otter'); owner('update private.match_rate set n = 900 where user_id = %s', F)
+raises(F, PLAY, 'too much at once', 'more than 900 calls a minute are refused', 'swift-otter', 0, '[]')
+owner("update private.settings set test_clock = test_clock + interval '61 seconds'")
+check(play(F, 'swift-otter')[1] is None, 'for a minute')
+for i in range(40):
+    start(H, f'happy-{"abcdefgh"[i % 8] * 3}{"stuvw"[i // 8] * 3}')
+raises(H, START, 'a lot of new games', 'one player can start forty matches a day', 'happy-otter', '{}', '{}')
+d, err = call(F, 'select public.my_data()')
+check(err is None and [(x['code'], x['you']['name']) for x in d['games_with_friends'] if x['code'] == 'swift-otter'] == [('swift-otter', 'Bea'), ('swift-otter', 'Both')] and d['games_with_friends'][0]['game'] == 'trap', f"a player's download has their seats in it ({err or d['games_with_friends'][:2]})")
+call(G, 'select public.delete_my_account()')
+m, err = play(F, 'quick-otter')
+check(err is None and list(m['seats']) == ['a'], f'deleting an account takes its seats out ({err or list(m["seats"])})')
+owner("update private.settings set test_clock = test_clock + interval '20 days'")
+play(F, 'swift-otter', 0, {'do': 'head', 'data': {'round': 2}})
+owner("update private.settings set test_clock = test_clock + interval '11 days'")
+start(F, 'fresh-otter')
+check([x[0] for x in owner('select code from private.matches order by code')] == ['fresh-otter', 'swift-otter'], 'matches nobody touched for 30 days are gone, with everything in them')
+check(owner("select count(*) from private.match_parts where code not in ('fresh-otter', 'swift-otter')")[0][0] == 0, 'and so are their seats')
+
 print('\nAll database checks passed.' if not fails else f'\n{len(fails)} FAILED')
 sys.exit(1 if fails else 0)

@@ -13,7 +13,9 @@ const RANGES = [['today', 1, 'Today', 'yesterday'], ['7', 7, '7 days', 'the week
   ['90', 90, '90 days', 'the 90 days before'], ['all', null, 'All', '']];
 const FIGURES = [['visitors', 'Visitors'], ['views', 'Page views'], ['players', 'Played a daily'], ['joined', 'New accounts']];
 const LISTS = [['source', 'Came from'], ['page', 'Pages'], ['country', 'Countries'], ['device', 'Devices']];
-const PAGES = {home: 'Home page', daily: 'Daily', leaderboard: 'Leaderboard', account: 'Account'};
+const PAGES = {home: 'Home page', daily: 'Daily', leaderboard: 'Leaderboard', account: 'Account', multiplayer: 'Multiplayer', 'mp-trap': 'Set the Trap',
+  'mp-hoodwinker': 'The Hoodwinker', 'mp-tongue-tied': 'Tongue-Tied', 'mp-hanging-by-a-thread': 'Hanging by a Thread', 'mp-stitch-up': 'Stitch-Up',
+  'mp-beat-my-daily': 'Beat My Daily'};
 GAMES.forEach(g => { PAGES[SLUG[g]] = `${NAME[g]} archives`; PAGES[`${SLUG[g]}-daily`] = `${NAME[g]} of the day`; });
 const SOURCES = {direct: 'Typed, bookmark or app', reddit: 'Reddit', google: 'Google', gmail: 'Gmail', x: 'X', facebook: 'Facebook',
   instagram: 'Instagram', bing: 'Bing', linkedin: 'LinkedIn', pinterest: 'Pinterest', youtube: 'YouTube', whatsapp: 'WhatsApp',
