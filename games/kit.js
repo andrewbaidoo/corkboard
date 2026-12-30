@@ -11,7 +11,8 @@
    and may add parade(), resized(), destroy(), part(), how far along the game is from 0 to 1, for its name to show, and
    controls(live), which sets the state of the game's own buttons.
 
-   A daily puzzle (opts.daily from the site: {number, today, saveKey, boardHref, load(), guess(words), lede(s), note(s)})
+   A daily puzzle (opts.daily from the site: {number, today, saveKey, boardHref, load(), guess(words), lede(s), note(s)}, and name
+   for a puzzle that isn't a daily but works like one)
    is checked on the server, which keeps the answers. The controller then also needs fromServer(s, mine), which turns
    the server's state into the game's own (mine is the order the player last left the loose cards in), and keep(),
    the loose cards' order to remember. Its moves go through api.send(words), and the server's mistake count comes back
@@ -117,7 +118,7 @@ function make(def) {
     const wait = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
     const cue = (kind, o) => { if (site.cue) site.cue(kind, o); };
     // Today's daily goes by the game's "of the day" name; an older one keeps its number.
-    const dayName = daily ? (daily.today ? def.ofDay : `Daily No. ${daily.number}`) : '';
+    const dayName = daily ? (daily.name || (daily.today ? def.ofDay : `Daily No. ${daily.number}`)) : '';
     const label = () => daily ? dayName : `${Unit} ${cur + 1}`;
     const stampSay = () => `${label()}, ${g.mistakes ? `${g.mistakes} mistake${g.mistakes > 1 ? 's' : ''}` : 'no mistakes'}`;
     if (daily) {
@@ -355,7 +356,7 @@ function make(def) {
     }
     function openResult(fresh) {
       const won = g.status === 'won', m = g.mistakes;
-      const name = daily ? (daily.today ? def.ofDay : `Daily ${unit} No. ${daily.number}`) : `${Unit} ${cur + 1}`;
+      const name = daily ? (daily.name || (daily.today ? def.ofDay : `Daily ${unit} No. ${daily.number}`)) : `${Unit} ${cur + 1}`;
       ref('rTitle').textContent = won ? TITLES[m] : def.lost;
       ref('rText').textContent = won
         ? (m ? `${name} ${def.done} with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} ${def.done} without a single mistake.`)

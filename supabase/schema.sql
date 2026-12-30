@@ -669,6 +669,9 @@ create table if not exists private.matches (
 create index if not exists matches_touched on private.matches (touched);
 create index if not exists matches_made on private.matches (made_by, made);
 alter table private.matches enable row level security;
+-- Which game it was begun as. The head says so too, but players can write in the head.
+alter table private.matches add column if not exists game text;
+update private.matches set game = head ->> 'game' where game is null;
 
 create table if not exists private.match_parts (
   code text not null references private.matches (code) on delete cascade,
@@ -691,19 +694,43 @@ create table if not exists private.match_rate (
 );
 alter table private.match_rate enable row level security;
 
--- What a player puts in their seat. Names go through the same filter as the leaderboard's.
+-- Count one more call by this player. Too many in a minute and the page has to wait.
+create or replace function private.match_count(p_uid uuid) returns private.match_rate
+language plpgsql volatile set search_path = '' as $$
+declare
+  r private.match_rate;
+begin
+  if p_uid is null then
+    raise exception 'Sign in to play with friends';
+  end if;
+  insert into private.match_rate as t (user_id, window_start, n, hour_start, misses) values (p_uid, private.clock(), 1, private.clock(), 0)
+  on conflict (user_id) do update
+    set window_start = case when t.window_start <= private.clock() - interval '1 minute' then private.clock() else t.window_start end,
+        n = case when t.window_start <= private.clock() - interval '1 minute' then 1 else t.n + 1 end,
+        hour_start = case when t.hour_start <= private.clock() - interval '1 hour' then private.clock() else t.hour_start end,
+        misses = case when t.hour_start <= private.clock() - interval '1 hour' then 0 else t.misses end
+  returning * into r;
+  if r.n > 900 then
+    raise exception 'That’s too much at once. Wait a minute and try again.';
+  end if;
+  return r;
+end $$;
+
+-- A name somebody typed: tidied up, and through the same filter as the leaderboard's.
+create or replace function private.match_name(p_name text, p_or text default 'Player') returns text
+language sql stable set search_path = '' as $$
+  select case when n = '' or private.name_blocked(n) then p_or else left(n, 14) end
+  from (select btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')) as n) t
+$$;
+
+-- What a player puts in their seat.
 create or replace function private.match_seat(p_data jsonb) returns jsonb
 language plpgsql stable set search_path = '' as $$
-declare
-  n text := btrim(regexp_replace(coalesce(p_data ->> 'name', ''), '\s+', ' ', 'g'));
 begin
   if coalesce(jsonb_typeof(p_data), '') <> 'object' or length(p_data::text) > 12000 then
     raise exception 'That’s too much for one game';
   end if;
-  if n = '' or private.name_blocked(n) then
-    n := 'Player';
-  end if;
-  return p_data || jsonb_build_object('name', left(n, 14));
+  return p_data || jsonb_build_object('name', private.match_name(p_data ->> 'name'));
 end $$;
 
 -- What has changed in a match since p_since, and which seats are this player's.
@@ -742,8 +769,11 @@ begin
   if pg_catalog.pg_total_relation_size('private.match_parts'::regclass) > 150000000 then
     raise exception 'Too many games are going on just now. Try again later.';
   end if;
-  insert into private.matches (code, head, head_v, v, made_by, made, touched)
-    values (p_code, p_head, 1, 1, uid, private.clock(), private.clock()) on conflict (code) do nothing;
+  if exists (select 1 from private.traps where code = p_code) then
+    return null;
+  end if;
+  insert into private.matches (code, game, head, head_v, v, made_by, made, touched)
+    values (p_code, p_head ->> 'game', p_head, 1, 1, uid, private.clock(), private.clock()) on conflict (code) do nothing;
   if not found then
     return null;
   end if;
@@ -776,19 +806,7 @@ declare
   head_changed boolean := false;
   did jsonb := '[]'::jsonb;
 begin
-  if uid is null then
-    raise exception 'Sign in to play with friends';
-  end if;
-  insert into private.match_rate as t (user_id, window_start, n, hour_start, misses) values (uid, private.clock(), 1, private.clock(), 0)
-  on conflict (user_id) do update
-    set window_start = case when t.window_start <= private.clock() - interval '1 minute' then private.clock() else t.window_start end,
-        n = case when t.window_start <= private.clock() - interval '1 minute' then 1 else t.n + 1 end,
-        hour_start = case when t.hour_start <= private.clock() - interval '1 hour' then private.clock() else t.hour_start end,
-        misses = case when t.hour_start <= private.clock() - interval '1 hour' then 0 else t.misses end
-  returning * into r;
-  if r.n > 900 then
-    raise exception 'That’s too much at once. Wait a minute and try again.';
-  end if;
+  r := private.match_count(uid);
   inside := exists (select 1 from private.match_parts q where q.code = p_code and q.user_id = uid and q.data is not null);
   -- Guessing at other people's codes gets nowhere.
   if inside or r.misses < 40 then
@@ -869,6 +887,206 @@ begin
   return private.match_news(p_code, coalesce(p_since, 0), uid) || jsonb_build_object('did', did);
 end $$;
 
+-- Beat My Daily: how everybody in the game has done on the site's own daily puzzles, as [day, game, seat, status, mistakes], from the
+-- day the game began, or two weeks back if that's later. Only somebody with a seat in the game can ask, and only in this one: nobody
+-- who sat down to play something else has agreed to it.
+create or replace function public.match_dailies(p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  since date;
+begin
+  perform private.match_count(uid);
+  if not exists (select 1 from private.match_parts q join private.matches m on m.code = q.code
+                 where q.code = p_code and q.user_id = uid and q.data is not null and m.game = 'beat-my-daily') then
+    raise exception 'You aren’t in this game';
+  end if;
+  -- the day it was where the player who began it was, which can be the day before or after the one in the database
+  select greatest(case when m.head ->> 'from' ~ '^\d{4}-\d\d-\d\d$' then least((m.head ->> 'from')::date, m.made::date + 1) else m.made::date end,
+                  m.made::date - 1, private.last_open_day() - 14)
+    into since from private.matches m where m.code = p_code;
+  -- a game that goes on like this has no moves of its own, so looking at it counts as one
+  update private.matches set touched = private.clock() where code = p_code and touched < private.clock() - interval '1 day';
+  return coalesce((select jsonb_agg(jsonb_build_array(pl.day, pl.game, right(q.part, 1), pl.status, pl.mistakes) order by pl.day, pl.game, q.part)
+                   from private.match_parts q join public.plays pl on pl.user_id = q.user_id
+                   where q.code = p_code and q.part like 'seat/%' and q.data is not null and pl.day >= since), '[]'::jsonb);
+end $$;
+
+-- Tourist Trap: one Hoodwink board for anybody who has the link. A trap is a kit from mp/kits.js, by its number, and which four words
+-- were picked from each of its four groups, how they lie on the board and which one is the bait. Nobody can write words of their own
+-- into one. The words go by where they were picked, 0 to 15, four to a group. Only a player's first try counts, and never the
+-- owner's. A trap nobody has looked at for 30 days is deleted.
+create table if not exists private.traps (
+  code text primary key check (code ~ '^[a-z]{3,10}-[a-z]{3,10}$'),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  name text not null,
+  board jsonb not null,   -- {"kit": 3, "picks": [[0, 2, 5, 7], …], "order": [16 words], "bait": 9}
+  made timestamptz not null,
+  touched timestamptz not null
+);
+create index if not exists traps_user on private.traps (user_id, made);
+create index if not exists traps_touched on private.traps (touched);
+alter table private.traps enable row level security;
+
+create table if not exists private.trap_tries (
+  code text not null references private.traps (code) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  name text,                 -- if they said who they were
+  won boolean not null,
+  mistakes smallint not null,
+  bit boolean not null,      -- the bait was one of those
+  wrong smallint[] not null, -- the words they put in the wrong group
+  at timestamptz not null,
+  primary key (code, user_id)
+);
+create index if not exists trap_tries_user on private.trap_tries (user_id);
+alter table private.trap_tries enable row level security;
+
+create or replace function private.trap_board(p jsonb) returns boolean
+language plpgsql immutable set search_path = '' as $$
+declare
+  g jsonb;
+begin
+  if coalesce(jsonb_typeof(p), '') <> 'object' or length(p::text) > 400 or coalesce(p ->> 'kit', '') !~ '^\d{1,3}$' or coalesce(p ->> 'bait', '') !~ '^(\d|1[0-5])$'
+     or coalesce(jsonb_typeof(p -> 'picks'), '') <> 'array' or jsonb_array_length(p -> 'picks') <> 4 or coalesce(jsonb_typeof(p -> 'order'), '') <> 'array' then
+    return false;
+  end if;
+  for g in select value from jsonb_array_elements(p -> 'picks') loop
+    if jsonb_typeof(g) <> 'array' or jsonb_array_length(g) <> 4 or (select count(distinct x) from jsonb_array_elements_text(g) x where x ~ '^\d$') <> 4 then
+      return false;
+    end if;
+  end loop;
+  return jsonb_array_length(p -> 'order') = 16 and (select count(distinct x) from jsonb_array_elements_text(p -> 'order') x where x ~ '^(\d|1[0-5])$') = 16;
+end $$;
+
+-- A trap as p_uid may see it: the board, how everybody has got on, and their own try. Its owner also gets who came by and which words
+-- caught them. Null if there's no such trap.
+create or replace function private.trap_for(p_code text, p_uid uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object('code', t.code, 'name', t.name, 'board', t.board, 'yours', coalesce(t.user_id = p_uid, false),
+      'tries', (select count(*) from private.trap_tries x where x.code = t.code),
+      'bit', (select count(*) from private.trap_tries x where x.code = t.code and x.bit),
+      'lost', (select count(*) from private.trap_tries x where x.code = t.code and not x.won),
+      'clean', (select count(*) from private.trap_tries x where x.code = t.code and x.won and x.mistakes = 0),
+      'you', (select jsonb_build_object('won', x.won, 'mistakes', x.mistakes, 'bit', x.bit, 'name', x.name) from private.trap_tries x where x.code = t.code and x.user_id = p_uid))
+    || case when t.user_id = p_uid then jsonb_build_object(
+      'caught', coalesce((select jsonb_object_agg(w, n) from (select w, count(*) as n from private.trap_tries x, unnest(x.wrong) w where x.code = t.code group by w) c), '{}'::jsonb),
+      'people', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'won', x.won, 'mistakes', x.mistakes, 'bit', x.bit) order by x.at desc)
+                          from (select * from private.trap_tries y where y.code = t.code order by y.at desc limit 40) x), '[]'::jsonb)) else '{}'::jsonb end
+  from private.traps t where t.code = p_code
+$$;
+
+-- Set a trap under two words of the page's choosing. False if they're taken.
+create or replace function public.set_trap(p_code text, p_name text, p_board jsonb) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+begin
+  perform private.match_count(uid);
+  if coalesce(p_code, '') !~ '^[a-z]{3,10}-[a-z]{3,10}$' or not private.trap_board(p_board) then
+    raise exception 'That isn’t a trap';
+  end if;
+  delete from private.traps where touched < private.clock() - interval '30 days';
+  if (select count(*) from private.traps where user_id = uid and made > private.clock() - interval '1 day') >= 40 then
+    raise exception 'That’s a lot of traps for one day. Try again tomorrow.';
+  end if;
+  if pg_catalog.pg_total_relation_size('private.trap_tries'::regclass) + pg_catalog.pg_total_relation_size('private.traps'::regclass) > 50000000 then
+    raise exception 'There are too many traps about just now. Try again later.';
+  end if;
+  if exists (select 1 from private.matches where code = p_code) then
+    return false;
+  end if;
+  insert into private.traps (code, user_id, name, board, made, touched) values (p_code, uid, private.match_name(p_name, 'Somebody'), p_board, private.clock(), private.clock())
+    on conflict (code) do nothing;
+  return found;
+end $$;
+
+-- Look at a trap. Anybody can, without an account of any kind.
+create or replace function public.see_trap(p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  update private.traps set touched = private.clock() where code = p_code and touched < private.clock() - interval '1 day';
+  return private.trap_for(p_code, auth.uid());
+end $$;
+
+-- How a try at a trap went. p_guesses is every guess, four words each; the first try is the one that's kept. A name can come with it or
+-- after it, when p_guesses is null. Answers with the trap as it stands now.
+create or replace function public.try_trap(p_code text, p_guesses jsonb default null, p_name text default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  t private.traps;
+  g jsonb;
+  ws int[];
+  got int[] := '{}';
+  miss int := 0;
+  bad int[] := '{}';
+  n text := nullif(private.match_name(p_name, ''), '');
+begin
+  perform private.match_count(uid);
+  select * into t from private.traps where code = p_code;
+  if not found then
+    return null;
+  end if;
+  if t.user_id <> uid and p_guesses is not null then
+    if jsonb_typeof(p_guesses) <> 'array' or jsonb_array_length(p_guesses) not between 4 and 8 then
+      raise exception 'That isn’t a finished game';
+    end if;
+    for g in select value from jsonb_array_elements(p_guesses) loop
+      if jsonb_typeof(g) <> 'array' or jsonb_array_length(g) <> 4 or miss = 4 or cardinality(got) = 4
+         or (select count(distinct x) from jsonb_array_elements_text(g) x where x ~ '^(\d|1[0-5])$') <> 4 then
+        raise exception 'That isn’t a finished game';
+      end if;
+      ws := array(select x::int from jsonb_array_elements_text(g) x);
+      if exists (select 1 from unnest(ws) w where w / 4 = any (got)) then
+        raise exception 'That isn’t a finished game';
+      elsif (select count(distinct w / 4) from unnest(ws) w) = 1 then
+        got := got || ws[1] / 4;
+      else
+        miss := miss + 1;
+        -- the words that don't belong: three from one group and one from another is the one, and when it's two and two it's all of them
+        bad := bad || array(select q.w from (select c.w, c.n, min(c.n) over () as fewest from (select w, count(*) over (partition by w / 4) as n from unnest(ws) w) c) q where q.n = q.fewest);
+      end if;
+    end loop;
+    if cardinality(got) < 4 and miss < 4 then
+      raise exception 'That isn’t a finished game';
+    end if;
+    if (select count(*) from private.trap_tries x where x.code = p_code) < 5000 then
+      insert into private.trap_tries (code, user_id, name, won, mistakes, bit, wrong, at)
+        values (p_code, uid, n, miss < 4, miss, (t.board ->> 'bait')::int = any (bad), array(select distinct w from unnest(bad) w order by w), private.clock())
+        on conflict (code, user_id) do nothing;
+    end if;
+    update private.traps set touched = private.clock() where code = p_code;
+  end if;
+  if n is not null then
+    update private.trap_tries set name = n where code = p_code and user_id = uid;
+  end if;
+  return private.trap_for(p_code, uid);
+end $$;
+
+-- Take down a trap of your own.
+create or replace function public.drop_trap(p_code text) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  delete from private.traps where code = p_code and user_id = auth.uid();
+  return found;
+end $$;
+
+-- This player's games with friends, the ones that moved last first: each match as play_match would tell it, and each trap with its counts.
+create or replace function public.my_games() returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+begin
+  perform private.match_count(uid);
+  return jsonb_build_object(
+    'matches', coalesce((select jsonb_agg((private.match_news(m.code, 0, uid) - 'claims') || jsonb_build_object('code', m.code, 'touched', m.touched) order by m.touched desc)
+      from (select x.* from private.matches x where exists (select 1 from private.match_parts q where q.code = x.code and q.user_id = uid and q.data is not null)
+            order by x.touched desc limit 12) m), '[]'::jsonb),
+    'traps', coalesce((select jsonb_agg((private.trap_for(t.code, uid) - 'board' - 'caught' - 'people') || jsonb_build_object('touched', t.touched) order by t.made desc)
+      from (select * from private.traps x where x.user_id = uid order by x.made desc limit 12) t), '[]'::jsonb));
+end $$;
+
 -- Accounts ---------------------------------------------------------------------------------
 -- A signed-in player's name, made the first time it is asked for. Guests (anonymous sign-ins) have none.
 create or replace function public.my_profile() returns jsonb
@@ -927,7 +1145,9 @@ language sql stable security definer set search_path = '' as $$
     'dailies_opened', coalesce((select jsonb_agg(to_jsonb(o) - 'user_id' order by o.day, o.game) from private.opens o where o.user_id = auth.uid()), '[]'::jsonb),
     'practice_progress', coalesce((select jsonb_agg(to_jsonb(s) - 'user_id') from public.saves s where s.user_id = auth.uid()), '[]'::jsonb),
     'games_with_friends', coalesce((select jsonb_agg(jsonb_build_object('code', q.code, 'game', m.head ->> 'game', 'last_move', m.touched, 'you', q.data) order by m.touched, q.code, q.part)
-      from private.match_parts q join private.matches m on m.code = q.code where q.user_id = auth.uid() and q.data is not null), '[]'::jsonb))
+      from private.match_parts q join private.matches m on m.code = q.code where q.user_id = auth.uid() and q.data is not null), '[]'::jsonb),
+    'traps_set', coalesce((select jsonb_agg(to_jsonb(t) - 'user_id' order by t.made) from private.traps t where t.user_id = auth.uid()), '[]'::jsonb),
+    'traps_tried', coalesce((select jsonb_agg(to_jsonb(x) - 'user_id' order by x.at) from private.trap_tries x where x.user_id = auth.uid()), '[]'::jsonb))
 $$;
 
 -- Delete the account and everything linked to it.
@@ -1215,11 +1435,13 @@ revoke all on function public.get_daily(text, date), public.daily_days(text), pu
                        public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date),
                        public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account(),
                        public.hit(text, text, text, text), public.site_stats(int),
-                       public.start_match(text, jsonb, jsonb), public.play_match(text, int, jsonb)
+                       public.start_match(text, jsonb, jsonb), public.play_match(text, int, jsonb), public.match_dailies(text), public.my_games(),
+                       public.set_trap(text, text, jsonb), public.see_trap(text), public.try_trap(text, jsonb, text), public.drop_trap(text)
   from public, anon, authenticated;
 grant execute on function public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date),
-                          public.hit(text, text, text, text) to anon, authenticated;
+                          public.hit(text, text, text, text), public.see_trap(text) to anon, authenticated;
 grant execute on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
                           public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account(),
-                          public.site_stats(int), public.start_match(text, jsonb, jsonb), public.play_match(text, int, jsonb)
+                          public.site_stats(int), public.start_match(text, jsonb, jsonb), public.play_match(text, int, jsonb), public.match_dailies(text),
+                          public.my_games(), public.set_trap(text, text, jsonb), public.try_trap(text, jsonb, text), public.drop_trap(text)
   to authenticated;

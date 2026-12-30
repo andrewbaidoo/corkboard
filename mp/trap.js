@@ -18,6 +18,60 @@ function score(owner, solver) {
   return {miss: miss.length, lost: solver.st === 'lost', bit, points: miss.length + (solver.st === 'lost' ? 1 : 0) + (bit ? 1 : 0)};
 }
 
+/* Making a board: four words from each of a kit's groups, and then the bait. Tourist Trap uses this too.
+   pick: o.kit, o.picks [[words] x 4], o.lede, o.save(picks) as they change, o.next(picks), o.more: other buttons. Answers with what to do when it closes.
+   bait: o.kit, o.picks, o.order and o.bait from last time, o.lede, o.tell, o.done(order, bait), o.back() */
+const push = (label, fn, main) => el('button', {class: `btn${main ? ' go' : ''}`, type: 'button', onclick: fn}, label);
+mp.maker = {
+  pick(body, o) {
+    const k = o.kit, picks = o.picks.map(x => x.slice()), foot = el('div', {class: 'mp-foot'}), said = el('p', {role: 'status', 'aria-live': 'polite'}), next = push('Next', () => { cue('pick'); clearTimeout(timer); open = false; o.next(picks); }, true), count = [], tiles = [];
+    let timer = 0, open = true;
+    const groups = k.groups.map((g, i) => {
+      const c = count[i] = el('span', {class: 'mp-count'});
+      return el('section', {class: 'mp-group'}, el('header', null, el('h2', null, g.name), c), el('div', {class: 'rh-board'}, g.words.map(w => {
+        const t = el('button', {class: 'rh-card mp-pick', type: 'button', 'data-w': w, 'aria-pressed': 'false', onclick: () => tap(i, w)}, el('span', null, w),
+          k.also[w] ? el('small', null, 'or ' + k.also[w].map(j => k.groups[j].as).slice(0, 2).join(', ')) : null);
+        tiles.push([t, i, w]);
+        return t;
+      })));
+    });
+    function tap(i, w) {
+      if (picks[i].includes(w)) { picks[i] = picks[i].filter(x => x !== w); cue('unpick'); }
+      else if (picks[i].length < 4) { picks[i].push(w); cue('pick', {n: picks[i].length}); }
+      else { said.textContent = `That’s four from ${k.groups[i].name} already. Take one out first.`; foot.classList.remove('mp-nudge'); void foot.offsetWidth; foot.classList.add('mp-nudge'); return; }
+      draw();
+      clearTimeout(timer);
+      timer = setTimeout(() => o.save(picks), 500);
+    }
+    function draw() {
+      const all = picks.flat(), loop = mp.loop(k, picks), decoys = all.filter(w => k.also[w]).length;
+      tiles.forEach(([t, i, w]) => { t.setAttribute('aria-pressed', String(picks[i].includes(w))); t.classList.toggle('mp-clash', !!loop && loop.includes(w)); });
+      count.forEach((c, i) => { c.textContent = `${picks[i].length} of 4`; c.classList.toggle('mp-full', picks[i].length === 4); });
+      said.textContent = loop ? `${mp.list(loop)} could swap places, so there’d be two right answers. Change one of them.` : `${all.length} of 16 words, ${many(decoys, 'decoy')}`;
+      next.disabled = all.length !== 16 || !!loop;
+    }
+    foot.append(said, el('div', {class: 'mp-row'}, o.more || null, push('Pick for me', () => { best(k).forEach((ws, i) => { picks[i] = ws; }); cue('shuffle'); draw(); clearTimeout(timer); o.save(picks); }), next));
+    body.append(el('p', {class: 'mp-lede'}, o.lede), el('div', {class: 'mp-groups'}, groups), foot);
+    mp.fit(tiles.map(t => t[0]));
+    draw();
+    return () => { clearTimeout(timer); if (open) o.save(picks); };
+  },
+  bait(body, o) {
+    const k = o.kit, words = o.picks.flat();
+    let order = o.order && o.order.length === 16 && words.every(w => o.order.includes(w)) ? o.order : mp.shuffle(words), pick = words.includes(o.bait) ? o.bait : null;
+    const board = el('div', {class: 'rh-board rh'}), set = push('Set the trap', () => { cue('stamp'); o.done(order, pick, set); }, true), said = el('p', {class: 'mp-callout', role: 'status', 'aria-live': 'polite'}), st = mp.stage(body, o.lede);
+    const draw = () => {
+      board.replaceChildren(...order.map(w => { const c = el('button', {class: `rh-card${w === pick ? ' mp-bait' : ''}`, type: 'button', 'data-w': w, 'aria-pressed': String(w === pick), onclick: () => { pick = w; cue('pick'); draw(); }}, el('span', null, w)); if (w === pick) c.append(mp.eyes()); return c; }));
+      mp.fit([...board.children]);
+      said.textContent = pick ? (k.also[pick] ? `${pick} could pass for ${k.also[pick].map(j => k.groups[j].as).join(' or ')}.` : `${pick} only fits in one place. A decoy might work better.`) : 'Tap one word.';
+      set.disabled = !pick;
+    };
+    st.spot.append(board);
+    st.after.append(el('p', null, o.tell), said, el('div', {class: 'mp-row'}, set, push('Shuffle', () => { cue('shuffle'); mp.glide(board, () => { order = mp.shuffle(order); draw(); }, {tilt: true}); }), push('Back', o.back)));
+    draw();
+  }
+};
+
 function mount(root, m, ctx) {
   let at = m.head.round || 0;   // the round on this screen. If the other player starts the next one, you still get to read how this one went.
   const me = m.me, other = () => m.others()[0] || null, round = () => at, ahead = () => (m.head.round || 0) > at;
@@ -96,57 +150,15 @@ function mount(root, m, ctx) {
 
   // ---------- building a board ----------
   function build() {
-    const k = kit(me), was = mine(), picks = was.picks.map(x => x.slice());
-    const foot = el('div', {class: 'mp-foot'}), said = el('p', {role: 'status', 'aria-live': 'polite'}), next = b('Next', () => { cue('pick'); save({picks, plan: 16}); go('bait'); }, true);
-    const count = [], tiles = [];
-    const lede = el('p', {class: 'mp-lede'}, `Pick four words from each group for ${name()} to sort out. Words with a second meaning make the best decoys.`,
-      theirs().set && !was.st ? [' ', el('button', {class: 'mp-link', type: 'button', onclick: () => go('table')}, `Play ${name()}’s first`)] : null);
-    const groups = k.groups.map((g, i) => {
-      const c = count[i] = el('span', {class: 'mp-count'});
-      return el('section', {class: 'mp-group'}, el('header', null, el('h2', null, g.name), c), el('div', {class: 'rh-board'}, g.words.map(w => {
-        const t = el('button', {class: 'rh-card mp-pick', type: 'button', 'data-w': w, 'aria-pressed': 'false', onclick: () => tap(i, w)}, el('span', null, w),
-          k.also[w] ? el('small', null, 'or ' + k.also[w].map(j => k.groups[j].as).slice(0, 2).join(', ')) : null);
-        tiles.push([t, i, w]);
-        return t;
-      })));
-    });
-    function tap(i, w) {
-      if (picks[i].includes(w)) { picks[i] = picks[i].filter(x => x !== w); cue('unpick'); }
-      else if (picks[i].length < 4) { picks[i].push(w); cue('pick', {n: picks[i].length}); }
-      else { said.textContent = `That’s four from ${k.groups[i].name} already. Take one out first.`; foot.classList.remove('mp-nudge'); void foot.offsetWidth; foot.classList.add('mp-nudge'); return; }
-      draw();
-      clearTimeout(timer);
-      timer = setTimeout(() => save({picks, plan: picks.flat().length}), 500);
-    }
-    let timer = 0;
-    stop.push(() => { clearTimeout(timer); if (view === 'build') save({picks, plan: picks.flat().length}); });
-    function draw() {
-      const all = picks.flat(), loop = mp.loop(k, picks), decoys = all.filter(w => k.also[w]).length;
-      tiles.forEach(([t, i, w]) => { t.setAttribute('aria-pressed', String(picks[i].includes(w))); t.classList.toggle('mp-clash', !!loop && loop.includes(w)); });
-      count.forEach((c, i) => { c.textContent = `${picks[i].length} of 4`; c.classList.toggle('mp-full', picks[i].length === 4); });
-      said.textContent = loop ? `${mp.list(loop)} could swap places, so there’d be two right answers. Change one of them.` : `${all.length} of 16 words, ${many(decoys, 'decoy')}`;
-      next.disabled = all.length !== 16 || !!loop;
-    }
-    foot.append(said, el('div', {class: 'mp-row'}, b('Pick for me', () => { const x = best(k); x.forEach((ws, i) => { picks[i] = ws; }); cue('shuffle'); draw(); save({picks, plan: 16}); }), next));
-    body.append(lede, el('div', {class: 'mp-groups'}, groups), foot);
-    mp.fit(tiles.map(t => t[0]));
-    draw();
+    const was = mine();
+    stop.push(mp.maker.pick(body, {kit: kit(me), picks: was.picks, save: picks => { if (view === 'build') save({picks, plan: picks.flat().length}); }, next: picks => { save({picks, plan: 16}); go('bait'); },
+      lede: [`Pick four words from each group for ${name()} to sort out. Words with a second meaning make the best decoys.`,
+        theirs().set && !was.st ? [' ', el('button', {class: 'mp-link', type: 'button', onclick: () => go('table')}, `Play ${name()}’s first`)] : null]}));
   }
-  // ---------- choosing the bait ----------
   function bait() {
-    const r = mine(), k = kit(me);
-    let order = r.order && r.order.length === 16 && r.picks.flat().every(w => r.order.includes(w)) ? r.order : mp.shuffle(r.picks.flat()), pick = r.picks.flat().includes(r.bait) ? r.bait : null;
-    const board = el('div', {class: 'rh-board rh'}), set = b('Set the trap', () => { cue('stamp'); save({order, bait: pick, set: Date.now()}); go('table'); }, true), said = el('p', {class: 'mp-callout', role: 'status', 'aria-live': 'polite'});
-    const draw = () => {
-      board.replaceChildren(...order.map(w => { const c = el('button', {class: `rh-card${w === pick ? ' mp-bait' : ''}`, type: 'button', 'data-w': w, 'aria-pressed': String(w === pick), onclick: () => { pick = w; cue('pick'); draw(); }}, el('span', null, w)); if (w === pick) c.append(mp.eyes()); return c; }));
-      mp.fit([...board.children]);
-      said.textContent = pick ? (k.also[pick] ? `${pick} could pass for ${k.also[pick].map(j => k.groups[j].as).join(' or ')}.` : `${pick} only fits in one place. A decoy might work better.`) : 'Tap one word.';
-      set.disabled = !pick;
-    };
-    const st = mp.stage(body, `This is what ${name()} will see. Which word will fool them?`);
-    st.spot.append(board);
-    st.after.append(el('p', null, 'If your bait turns up in one of their wrong guesses, you get an extra point.'), said, el('div', {class: 'mp-row'}, set, b('Shuffle', () => { cue('shuffle'); mp.glide(board, () => { order = mp.shuffle(order); draw(); }, {tilt: true}); }), b('Back', () => go('build'))));
-    draw();
+    const r = mine();
+    mp.maker.bait(body, {kit: kit(me), picks: r.picks, order: r.order, bait: r.bait, lede: `This is what ${name()} will see. Which word will fool them?`, tell: 'If your bait turns up in one of their wrong guesses, you get an extra point.',
+      done: (order, pick) => { save({order, bait: pick, set: Date.now()}); go('table'); }, back: () => go('build')});
   }
   // ---------- playing their board ----------
   function solve() {
@@ -324,5 +336,16 @@ mp.modes.push({id: 'trap', game: 'red-herring', name: 'Set the Trap', players: '
     'Then you name your bait, the one word you think will fool them.',
     'You play each other’s boards. Every mistake your friend makes is a point for you. You get one more if they run out of guesses, and one more if your bait was in a wrong guess.',
     'You don’t have to be online at the same time. If you are, you can watch them play.'],
+  // Where a game has got to, in a few words, and whether it's this player's move
+  gist(m) {
+    const o = m.others()[0], n = m.head.round || 0, at = (s, k) => roundOf(s, k) || blank(), y = at(m.mine, n), t = at(o, n);
+    if (t.set && !y.st) return {say: `${o.name}’s trap is waiting for you`, turn: true};
+    if (!y.set) return {say: o ? `Set a trap for ${o.name}` : 'Your trap isn’t set yet', turn: true};
+    if (!o) return {say: 'Your trap is set, and nobody has joined yet'};
+    if (!t.set || !t.st) return {say: `Waiting for ${o.name} to ${t.st ? 'set one for you' : t.set ? 'play yours' : 'set one and play yours'}`};
+    let a = 0, b = 0;
+    for (let k = 0; k <= n; k++) { a += (score(at(m.mine, k), at(o, k)) || {points: 0}).points; b += (score(at(o, k), at(m.mine, k)) || {points: 0}).points; }
+    return {say: a === b ? `You and ${o.name} are level, ${a} each` : a > b ? `You’re ahead of ${o.name}, ${a} to ${b}` : `${o.name} is ahead, ${b} to ${a}`, turn: true};
+  },
   joins: host => `${host} has set a trap for you.`, mount});
 })();

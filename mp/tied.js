@@ -20,8 +20,9 @@ function mount(root, m, ctx) {
     if (view === 'play' && shown === h.n && ph !== 'lobby') { part(); return; }
     if (ph !== view || shown !== h.n) { shown = h.n; go(ph); } else if (part) part();
   }
-  function begin() {
-    const h = H(), n = h.phase ? (h.n || 0) + 1 : 0, all = mp.shuffle(mp.ties.map(t => t.n), mp.dice(h.seed || 1)), k = all[n % all.length];
+  const next = () => (H().phase ? (H().n || 0) + 1 : 0), begin = () => { const n = next(); m.once(n, () => { if (next() === n) deal(n); }); };
+  function deal(n) {
+    const h = H(), all = mp.shuffle(mp.ties.map(t => t.n), mp.dice(h.seed || 1)), k = all[n % all.length];
     m.setHead({phase: 'play', n, knot: k, flip: mp.rnd(2), log: [], st: '', from: Date.now(), took: 0});
   }
   function lobby() {
@@ -174,5 +175,10 @@ mp.modes.push({id: 'tongue-tied', game: 'knot', name: 'Tongue-Tied', players: '2
     'Every group has two of yours and two of theirs. When you’ve both picked your two, send them in.',
     'Four of the words belong to two groups each, so they’ll come up twice.',
     'On your own, you get clues in place of the other six words.'],
+  gist(m, live) {
+    const h = m.head, o = m.others()[0], past = h.past || [];
+    if (!live) return {say: !o ? 'Nobody has joined yet' : `With ${o.name}${past.length ? `, ${past.filter(p => p.st === 'won').length} of ${past.length} untied` : ''}`};
+    return h.phase === 'play' && o ? {say: h.log.length ? `${o.name} is on the knot with you (${h.log.length})` : `${o.name} is ready. You’ve each got half a knot`, turn: true} : {say: h.phase || 'lobby'};
+  },
   joins: host => `${host} has half a knot. You’ve got the other half.`, mount});
 })();

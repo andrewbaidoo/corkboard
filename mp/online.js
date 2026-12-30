@@ -7,7 +7,7 @@ const mp = window.mp, cloud = window.Corkboard.cloud, {Match, SEATS, TAB, tab, n
 const HOME = location.hostname === 'corkboard.games' ? 'https://corkboard.games/multiplayer' : location.origin + location.pathname;
 window.MP_HOME = HOME;
 mp.words = {
-  intro: ['Six games to play with other people. They’re new, so if something breaks or doesn’t seem fair, write to ', mp.el('a', {href: 'mailto:hello@corkboard.games'}, 'hello@corkboard.games'), ' and tell us.'],
+  intro: ['Seven games to play with other people. They’re new, so if something breaks or doesn’t seem fair, write to ', mp.el('a', {href: 'mailto:hello@corkboard.games'}, 'hello@corkboard.games'), ' and tell us.'],
   share: true,
   invite: `Anyone with the link can join. They can also go to ${HOME.replace(/^https?:\/\//, '')} and type the two words above.`,
   sit: 'That didn’t work. Try again in a moment.',
@@ -19,17 +19,19 @@ const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), all = (x, ok
 const fair = n => obj(n) && Number.isInteger(n.v) && Number.isInteger(n.since) && (n.head === undefined || obj(n.head)) && all(n.seats, x => x === null || obj(x)) && all(n.claims, obj);
 let client = null, pass = {};
 async function ready() { await cloud.guest(); client = cloud.client(); }
+// Phones lose their connection for a second or two all the time, so getting into a game doesn't give up at the first try.
+const keenly = async fn => { for (let t = 0; ; t++) { try { return await fn(); } catch (e) { if (e.no || e.message === 'missing' || t > 3 || navigator.onLine === false) throw e; await wait(300 * 2 ** t); } } };
 // The player's token, kept until a minute before it runs out
 async function token() {
   if (!(pass.until > Date.now())) { const {data} = await client.auth.getSession(), s = data.session; pass = s ? {key: s.access_token, until: s.expires_at * 1000 - 60000} : {}; }
   return pass.key || cloud.CONFIG.key;
 }
 
-// One call to the database. It finishes even if the page is being closed.
-async function ask(fn, args) {
-  const key = await token(), body = JSON.stringify(args);
+// One call to the database. It finishes even if the page is being closed. nobody: without an account, for a page that's only looking.
+async function ask(fn, args, nobody) {
+  const key = nobody ? '' : await token(), body = JSON.stringify(args);
   const r = await fetch(`${cloud.CONFIG.url}/rest/v1/rpc/${fn}`, {method: 'POST', keepalive: body.length < 60000, body,
-    headers: {apikey: cloud.CONFIG.key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json'}});
+    headers: {apikey: cloud.CONFIG.key, ...(key ? {Authorization: `Bearer ${key}`} : {}), 'Content-Type': 'application/json'}});
   const out = await r.json().catch(() => null);
   if (r.ok) return out;
   if (r.status === 401) pass = {};
@@ -151,7 +153,7 @@ class Online extends Match {
     ch.subscribe(status => {
       const was = this.linked;
       this.linked = status === 'SUBSCRIBED';
-      if (this.linked) { if (this.me) ch.track({seat: this.me}).catch(() => {}); this.look().catch(() => {}); }
+      if (this.linked) { if (this.me) ch.track({seat: this.me}).catch(() => {}); this.look().catch(() => {}).then(() => this.shout('news', {v: this.v, since: this.v})); }   // whatever was saved before the channel was there, such as taking a seat, the others hear about now
       else if (was) { this.met = false; this.tell(); }
     });
     // The channel can lose a message, so ask now and then, and more often when there is no channel. Less when nothing happens.
@@ -197,12 +199,19 @@ class Online extends Match {
   }
 }
 
+// For the games that ask the database for more than a match. mp.ask makes a guest account first if there's no account yet; mp.peek doesn't.
+mp.ask = async (fn, args = {}) => { await keenly(ready); return keenly(() => ask(fn, args)); };
+mp.peek = async (fn, args = {}) => {
+  if (cloud.hasStoredSession()) { await keenly(() => cloud.load()); client = cloud.client(); if (cloud.state.user) return keenly(() => ask(fn, args)); }
+  return keenly(() => ask(fn, args, true));
+};
+
 mp.create = async (game, name, data) => {
-  try { await ready(); } catch (e) { throw new Error('offline'); }
+  try { await keenly(ready); } catch (e) { throw new Error('offline'); }
   for (let t = 0; t < 12; t++) {
     const code = mp.newCode();
     let n;
-    try { n = await ask('start_match', {p_code: code, p_head: {game, seed: mp.rnd(1e9), at: Date.now(), ...(data || {})}, p_seat: {name, at: Date.now()}}); }
+    try { n = await keenly(() => ask('start_match', {p_code: code, p_head: {game, seed: mp.rnd(1e9), at: Date.now(), ...(data || {})}, p_seat: {name, at: Date.now()}})); }
     catch (e) { throw Object.assign(new Error('offline'), {say: e.no ? e.message : ''}); }
     if (!n) continue;   // those two words are taken
     const m = new Online(code);
@@ -215,9 +224,9 @@ mp.create = async (game, name, data) => {
   throw new Error('busy');
 };
 mp.open = async code => {
-  try { await ready(); } catch (e) { throw new Error('offline'); }
+  try { await keenly(ready); } catch (e) { throw new Error('offline'); }
   const m = new Online(code);
-  try { await m.look(); } catch (e) { m.close(); throw new Error(e.message === 'missing' ? 'missing' : 'offline'); }
+  try { await keenly(() => m.look()); } catch (e) { m.close(); throw new Error(e.message === 'missing' ? 'missing' : 'offline'); }
   m.listen();
   const here = tab.get('mp-seat-' + code);
   if (here && m.yours.includes(here)) m.settle(here);

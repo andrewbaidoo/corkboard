@@ -169,7 +169,7 @@ function mount(root, opts = {}) {
   let D = null;        // the groups: P[cur] in practice; in a daily knot, each group arrives from the server once it is found
   let tiedNow = [];    // daily knot in play: cards the server says are knots waiting for their second group
   // Today's daily is "Knot of the day"; an older one keeps its number.
-  const dayName = daily ? (daily.today ? 'Knot of the day' : `Daily No. ${daily.number}`) : '';
+  const dayName = daily ? (daily.name || (daily.today ? 'Knot of the day' : `Daily No. ${daily.number}`)) : '';
   const label = () => daily ? dayName : `Knot ${cur + 1}`;
   const stampSay = () => `${label()}, ${g.mistakes ? `${g.mistakes} mistake${g.mistakes > 1 ? 's' : ''}` : 'no mistakes'}`;
   const complete = () => !!D && D.every(Boolean);
@@ -361,6 +361,7 @@ function mount(root, opts = {}) {
     const els = [...board.querySelectorAll('.kn-card')].filter(el => sel.includes(el.dataset.w));
     els.forEach((el, k) => setTimeout(() => el.classList.add('kn-hop'), reduced() ? 0 : k * 90));
     await wait(els.length * 90 + 300);
+    if (!alive) return;   // left in the middle of a guess; the server has it
     const sub = act('submit');
     if (!settled && alive) { sub.classList.add('kn-checking'); sub.textContent = 'Checking…'; }
     const {s, e} = await req;
@@ -563,7 +564,7 @@ function mount(root, opts = {}) {
   }
   // fresh: straight after a win, so the card fills in with a little ceremony
   function openResult(s, fresh) {
-    const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Knot of the day' : `Daily knot No. ${daily.number}`) : `Knot ${cur + 1}`;
+    const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.name || (daily.today ? 'Knot of the day' : `Daily knot No. ${daily.number}`)) : `Knot ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'Still tied';
     ref('rText').textContent = won
       ? (m ? `${name} untied with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} untied without a single mistake.`)

@@ -34,7 +34,7 @@ mp.sayCode = c => String(c).replace('-', ' ');
 
 class Match {
   constructor(code, local) {
-    this.code = code; this.local = local; this.head = {}; this.seats = {}; this.live = {}; this.me = null; this.fns = new Set(); this.ears = new Set(); this.off = []; this.gone = false; this.claims = {};
+    this.code = code; this.local = local; this.head = {}; this.seats = {}; this.live = {}; this.me = null; this.fns = new Set(); this.ears = new Set(); this.off = []; this.gone = false; this.claims = {}; this.tried = {};
   }
   on(fn) { this.fns.add(fn); return () => this.fns.delete(fn); }
   hear(fn) { this.ears.add(fn); return () => this.ears.delete(fn); }
@@ -47,6 +47,17 @@ class Match {
   rank() { const s = Object.keys(this.seats).filter(x => !this.seats[x].bot && (x === this.me || this.here(x))).sort(); return Math.max(0, s.indexOf(this.me)); }
   putAs(seat, patch) { this.seats[seat] = {...(this.seats[seat] || {}), ...copy(patch)}; this.write(seat); this.tell(); }
   setHead(patch) { this.head = {...this.head, ...copy(patch)}; this.writeHead(patch); this.tell(); }
+  // For what only one player should do, such as dealing the next round. If two of them press at the same moment, the first one's
+  // goes ahead. If whoever that was has vanished without doing it, trying again a few seconds later goes ahead too.
+  async once(id, fn) {
+    if (this.local) { fn(); return; }
+    const key = 'do-' + id, before = this.tried[key];
+    if (before === true) return;   // already asking
+    this.tried[key] = true;
+    const mine = await this.claim(key, this.me, {});
+    this.tried[key] = before || Date.now();
+    if (!this.gone && (mine || (before && Date.now() - before > 4000))) fn();
+  }
   say(patch) { this.sayAs(this.me, patch); }
   sayAs(seat, patch) { this.live[seat] = {...(this.live[seat] || {}), ...patch}; [...this.ears].forEach(f => f(seat, this.live[seat])); }
   here(seat) { return this.local || !this.sighted || !!(this.live[seat] && this.live[seat].here); }

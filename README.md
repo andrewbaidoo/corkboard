@@ -27,11 +27,11 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `site/cloud.js` | Sign-in, daily puzzles, leaderboards and progress sync through Supabase. Holds the project address, its publishable key, the launch date, and the day each newer game's dailies began. |
 | `site/count.js` | Counts visits, without cookies: it sends each page view, and each older puzzle started, solved or lost, to the database. See Traffic below. |
 | `traffic.html`, `site/traffic.js`, `site/traffic.css` | The owner's page with the site's traffic. The page itself is public, but the database only gives the numbers to an owner who is signed in. |
-| `multiplayer.html` | Six games to play with other people, at `corkboard.games/multiplayer`. It's being tried out, so nothing links to it and search engines are asked to skip it. `#trap` is a game's front page and `#trap-swift-acorn` is one match. |
+| `multiplayer.html` | Seven games to play with other people, at `corkboard.games/multiplayer`. It's being tried out, so nothing links to it and search engines are asked to skip it. `#trap` is a game's front page and `#trap-happy-pickle` would be one match. |
 | `mp/wire.js`, `mp/online.js` | A match shared between devices: `wire.js` is what every match has (a head, a seat for each player, claims, matches against the computer kept in the browser), and `online.js` gets it to the others through the database and a live channel. See Playing with friends below. |
-| `mp/board.js`, `mp/table.js`, `mp/mp.css` | What the six share: a board of sixteen words, clocks, the lobby, the list, front pages, joining and invitations. |
-| `mp/trap.js`, `mp/hood.js`, `mp/tied.js`, `mp/hanging.js`, `mp/race.js`, `mp/beat.js` | Set the Trap, The Hoodwinker, Tongue-Tied, Hanging by a Thread, Stitch-Up and Beat My Daily. |
-| `mp/kits.js`, `mp/boards.js`, `mp/hood-brain.js`, `mp/ties.js`, `mp/links.js`, `mp/stitches.js`, `mp/desk.js` | Their words and puzzles, how computer players think in The Hoodwinker, and the stand-in dailies for Beat My Daily. Where the words in `links.js` come from is in `mp/WORDS.txt`. |
+| `mp/board.js`, `mp/table.js`, `mp/mp.css` | What the seven share: a board of sixteen words, clocks, the lobby, the list, front pages, joining, invitations (`mp/qr.js` draws the square to scan), your own games and shouting across the table. |
+| `mp/trap.js`, `mp/hood.js`, `mp/tied.js`, `mp/hanging.js`, `mp/race.js`, `mp/beat.js`, `mp/tourist.js` | Set the Trap, The Hoodwinker, Tongue-Tied, Hanging by a Thread, Stitch-Up, Beat My Daily and Tourist Trap. |
+| `mp/kits.js`, `mp/boards.js`, `mp/hood-brain.js`, `mp/ties.js`, `mp/links.js`, `mp/stitches.js`, `mp/desk.js` | Their words and puzzles, how computer players think in The Hoodwinker, and the practice puzzles for Beat My Daily on your own. Traps are saved as positions in `kits.js`, so add new kits at the end and leave the words of the old ones alone. Where the words in `links.js` come from is in `mp/WORDS.txt`. |
 | `site/feel.js` | The springy movements the games share: tiles gliding, solved groups landing, a mistake falling away, paper at the end. Built on Motion; does nothing with reduced motion. |
 | `site/press.js` | How pressing feels: whatever you hold shrinks a little and springs back, a light buzz on Android phones, a tick on iPhones, and sounds made with Web Audio. The footer switches for sound and vibration live here. Both are on until a player turns them off. |
 | `site/icons.js` | The four arrows and crosses the games use. |
@@ -60,15 +60,24 @@ Then open http://localhost:8000.
 
 ## Playing with friends
 
-A match is named by two words, such as `swift-acorn`, and lives in `private.matches` and `private.match_parts`. Pages
+A match is named by two words, such as `happy-pickle`, and lives in `private.matches` and `private.match_parts`. Pages
 never touch those tables. They call `start_match` and `play_match` (see "Playing with friends" in `supabase/schema.sql`),
 which let a player write only in their own seat and settle who was first when two people reach for the same thing.
 Every change gives the match a new version number, and `play_match` answers with whatever changed since the version a
 page last saw. The page passes that on over a Supabase Realtime channel named after the match, so the others have it
 within a moment. If a message gets lost, or the channel can't be reached at all, pages ask the database instead.
 
-Players get a guest account when they start or join a match, as with the dailies. Nothing here counts towards the
-leaderboards, and a match is deleted 30 days after its last move.
+Two players can press the same button at the same moment. Anything only one of them should do, such as dealing the next
+board, goes through `once()` in `mp/wire.js`, which lets the first one do it.
+
+Players get a guest account when they start or join a match, as with the dailies. A match is deleted 30 days after its
+last move. Nothing here counts towards the leaderboards, apart from the dailies played in Beat My Daily. Those are the
+real ones and go through `submit_guess` like any other. `match_dailies` tells the players of a match how the others did
+on each daily since it began, and the recordings they race come from `runs` in `site/cloud.js`.
+
+Tourist Trap isn't a match. A trap is a row in `private.traps` that holds numbers and nothing anybody typed, apart from
+the owner's name. `see_trap` shows it to anybody, with or without an account, and `try_trap` works out from the guesses
+how a try went and keeps each player's first.
 
 ## Adding a game
 

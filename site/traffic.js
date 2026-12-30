@@ -15,7 +15,7 @@ const FIGURES = [['visitors', 'Visitors'], ['views', 'Page views'], ['players', 
 const LISTS = [['source', 'Came from'], ['page', 'Pages'], ['country', 'Countries'], ['device', 'Devices']];
 const PAGES = {home: 'Home page', daily: 'Daily', leaderboard: 'Leaderboard', account: 'Account', multiplayer: 'Multiplayer', 'mp-trap': 'Set the Trap',
   'mp-hoodwinker': 'The Hoodwinker', 'mp-tongue-tied': 'Tongue-Tied', 'mp-hanging-by-a-thread': 'Hanging by a Thread', 'mp-stitch-up': 'Stitch-Up',
-  'mp-beat-my-daily': 'Beat My Daily'};
+  'mp-beat-my-daily': 'Beat My Daily', 'mp-tourist-trap': 'Tourist Trap'};
 GAMES.forEach(g => { PAGES[SLUG[g]] = `${NAME[g]} archives`; PAGES[`${SLUG[g]}-daily`] = `${NAME[g]} of the day`; });
 const SOURCES = {direct: 'Typed, bookmark or app', reddit: 'Reddit', google: 'Google', gmail: 'Gmail', x: 'X', facebook: 'Facebook',
   instagram: 'Instagram', bing: 'Bing', linkedin: 'LinkedIn', pinterest: 'Pinterest', youtube: 'YouTube', whatsapp: 'WhatsApp',

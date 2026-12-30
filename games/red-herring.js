@@ -154,7 +154,8 @@ const template = () => `
 </div>`;
 
 function mount(root, opts = {}) {
-  // opts.daily, when set, plays a daily case checked on the server: {number, load(), guess(words), lede(state), note(state), boardHref, saveKey}
+  // opts.daily, when set, plays a daily case checked on the server: {number, load(), guess(words), lede(state), note(state), boardHref, saveKey},
+  // and name for a puzzle that isn't a daily but works like one
   const daily = opts.daily || null;
   root.innerHTML = template();
   const ref = n => root.querySelector(`[data-ref="${n}"]`), act = n => root.querySelector(`[data-act="${n}"]`);
@@ -170,7 +171,7 @@ function mount(root, opts = {}) {
   let pinsShown = null;   // mistakes left on show; null after a new case starts, so its dots appear without falling
   let D = null;   // the groups on the board: P[cur] in practice; in a daily case, each group arrives from the server once it is found
   // Today's daily is "Hoodwink of the day"; an older one keeps its number.
-  const dayName = daily ? (daily.today ? 'Hoodwink of the day' : `Daily No. ${daily.number}`) : '';
+  const dayName = daily ? (daily.name || (daily.today ? 'Hoodwink of the day' : `Daily No. ${daily.number}`)) : '';
   const label = () => daily ? dayName : `Case ${cur + 1}`;
   const stampSay = () => `${label()}, ${g.mistakes ? `${g.mistakes} mistake${g.mistakes > 1 ? 's' : ''}` : 'no mistakes'}`;
   if (daily) {
@@ -393,6 +394,7 @@ function mount(root, opts = {}) {
     const els = [...board.querySelectorAll('.rh-card')].filter(el => sel.includes(el.dataset.w));
     els.forEach((el, k) => setTimeout(() => el.classList.add('rh-hop'), reduced() ? 0 : k * 90));
     await wait(els.length * 90 + 300);
+    if (!alive) return;   // left in the middle of a guess; the server has it
     const sub = act('submit');
     if (!settled && alive) { sub.classList.add('rh-checking'); sub.textContent = 'Checking…'; }
     const {s, e} = await req;
@@ -523,7 +525,7 @@ function mount(root, opts = {}) {
   function show(d) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
   // fresh: straight after a win, so the card fills in with a little ceremony
   function openResult(s, fresh) {
-    const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.today ? 'Hoodwink of the day' : `Daily case No. ${daily.number}`) : `Case ${cur + 1}`;
+    const won = g.status === 'won', m = g.mistakes, name = daily ? (daily.name || (daily.today ? 'Hoodwink of the day' : `Daily case No. ${daily.number}`)) : `Case ${cur + 1}`;
     ref('rTitle').textContent = won ? ['Perfect!', 'Nice one!', 'Got there!', 'Phew!'][m] : 'You’ve been hoodwinked!';
     ref('rText').textContent = won
       ? (m ? `${name} solved with ${m} mistake${m > 1 ? 's' : ''}.` : `${name} solved without a single mistake.`)

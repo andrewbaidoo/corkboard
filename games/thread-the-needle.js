@@ -83,7 +83,7 @@ function board(api) {
     if (!svg) return;
     const g = api.g, B = api.board.getBoundingClientRect(), cards = [...api.board.querySelectorAll('.tn-card')];
     if (!cards.length || !(B.width > 0)) return;
-    const box = cards.map(c => { const r = c.getBoundingClientRect(); return {l: r.left - B.left, r: r.right - B.left, t: r.top - B.top, b: r.bottom - B.top}; });
+    const box = cards.map(c => ({l: c.offsetLeft, r: c.offsetLeft + c.offsetWidth, t: c.offsetTop, b: c.offsetTop + c.offsetHeight}));   // where each card belongs, even while it's still on its way there
     svg.setAttribute('viewBox', `0 0 ${B.width} ${B.height}`);
     svg.setAttribute('width', B.width);
     svg.setAttribute('height', B.height);
@@ -193,9 +193,9 @@ function board(api) {
         if (!api.alive()) return;
         if (!s) { api.busy = false; return; }
         api.cue('unpick', {n: 1});
+        follow(s);
         await drop();
         if (!api.alive()) return;
-        follow(s);
         await api.mistakeTo(s.mistakes, []);
         if (!api.alive()) return;
         api.save();

@@ -659,5 +659,106 @@ start(F, 'fresh-otter')
 check([x[0] for x in owner('select code from private.matches order by code')] == ['fresh-otter', 'swift-otter'], 'matches nobody touched for 30 days are gone, with everything in them')
 check(owner("select count(*) from private.match_parts where code not in ('fresh-otter', 'swift-otter')")[0][0] == 0, 'and so are their seats')
 
+# Beat My Daily: the players of a match see how each other did on the site's own dailies ---------------
+P, Q, S, T = (str(uuid.uuid4()) for _ in range(4))
+GUESTS |= {Q, S}
+for u in (P, Q, S, T):
+    owner('insert into auth.users (id, is_anonymous) values (%s, %s)', u, u in GUESTS)
+owner('update private.settings set test_clock = null')
+owner('delete from private.daily_puzzles where day between private.today() - 20 and private.today() + 1')
+for i in range(-16, 1):
+    add('red-herring', i, RH); add('knot', i, KN)
+today = owner('select private.today()')[0][0]
+day = lambda n: str(today + __import__('datetime').timedelta(days=n))
+def guess(who, game, d, ws):
+    v, err = call(who, 'select public.submit_guess(%s, %s, %s)', game, d, ws)
+    assert err is None, err
+    return v
+def finish(who, game, d, slips=0):
+    gs = RH if game == 'red-herring' else KN
+    own = [[w for w in g[1] if sum(w in x[1] for x in gs) == 1] for g in gs]
+    for i in range(slips): guess(who, game, d, [own[0][i // 2], own[1][0], own[2][0], own[3][i % 2]])
+    if slips < 4:
+        for _, ws in gs: guess(who, game, d, ws)
+for who, n in ((P, -16), (P, -3), (P, 0)): finish(who, 'red-herring', day(n), 1)
+DAILIES = 'select public.match_dailies(%s)'
+start(P, 'loud-parrot', {'game': 'beat-my-daily', 'from': day(0)}, {'name': 'Pia'})
+raises(Q, DAILIES, 'You aren’t in this game', 'only players of a match see how the others did', 'loud-parrot')
+raises(Q, DAILIES, 'You aren’t in this game', 'and a match that isn’t there says the same', 'no-such')
+play(Q, 'loud-parrot', 0, {'do': 'sit', 'data': {'name': 'Quin'}, 'max': 8})
+finish(Q, 'red-herring', day(0), 2); finish(Q, 'knot', day(0), 4); guess(Q, 'red-herring', day(-1), RH[0][1])
+v, err = call(P, DAILIES, 'loud-parrot')
+check(err is None and v == [[day(0), 'knot', 'b', 'lost', 4], [day(0), 'red-herring', 'a', 'won', 1], [day(0), 'red-herring', 'b', 'won', 2]], f'both see every result since the match began, and nothing from before ({err or v})')
+play(P, 'loud-parrot', 0, {'do': 'head', 'data': {'from': day(-15)}})
+v, err = call(Q, DAILIES, 'loud-parrot')
+check(err is None and min(x[0] for x in v) == day(-1), f'saying it began earlier opens up one day at most, for people west of here ({err or v})')
+owner("update private.matches set made = made - interval '20 days', touched = touched - interval '2 days' where code = 'loud-parrot'")
+v, err = call(Q, DAILIES, 'loud-parrot')
+check(err is None and [x[0] for x in v if x[2] == 'a'] == [day(-3), day(0)], f'and never more than two weeks ({err or v})')
+check(owner("select private.clock() - touched < interval '1 minute' from private.matches where code = 'loud-parrot'")[0][0], 'looking at it keeps it from being deleted')
+play(Q, 'loud-parrot', 0, {'do': 'leave', 'id': 'b'})
+v, err = call(P, DAILIES, 'loud-parrot')
+check(err is None and all(x[2] == 'a' for x in v), f'whoever leaves takes their results with them ({err or v})')
+raises('anon', DAILIES, 'permission denied', 'signed-out visitors see none of it', 'loud-parrot')
+start(P, 'shy-parrot', {'game': 'trap'}, {'name': 'Pia'}); play(Q, 'shy-parrot', 0, {'do': 'sit', 'data': {'name': 'Quin'}, 'max': 2}, {'do': 'head', 'data': {'game': 'beat-my-daily'}})
+raises(Q, DAILIES, 'You aren’t in this game', 'somebody in another kind of game can’t get at them, whatever they write in its head', 'shy-parrot')
+owner("delete from private.matches where code = 'shy-parrot'")
+
+# Tourist Trap ------------------------------------------------------------------------------
+SET, SEE, TRY = 'select public.set_trap(%s, %s, %s::jsonb)', 'select public.see_trap(%s)', 'select public.try_trap(%s, %s::jsonb, %s)'
+TB = {'kit': 3, 'picks': [[0, 1, 2, 3], [4, 5, 6, 7], [0, 2, 4, 6], [1, 3, 5, 7]], 'order': list(range(15, -1, -1)), 'bait': 9}
+OK4 = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15]]
+v, err = call(P, SET, 'sly-badger', ' Pia ', json.dumps(TB))
+check(err is None and v is True, f'a player sets a trap ({err or v})')
+check(call(Q, SET, 'sly-badger', 'Quin', json.dumps(TB)) == (False, None) and call(Q, SET, 'loud-parrot', 'Quin', json.dumps(TB)) == (False, None), 'but not under two words that are taken, by a trap or a match')
+check(start(Q, 'sly-badger') == (None, None), 'and no match goes under a trap’s two words')
+for bad in ({}, [], None, {**TB, 'kit': 'x'}, {**TB, 'bait': 16}, {**TB, 'picks': TB['picks'][:3]}, {**TB, 'picks': [[0, 0, 1, 2]] + TB['picks'][1:]}, {**TB, 'order': [0] * 16}, {**TB, 'order': list(range(15))}, {**TB, 'picks': [['a', 1, 2, 3]] + TB['picks'][1:]}, {**TB, 'words': 'x' * 400}):
+    raises(P, SET, 'That isn’t a trap', f'no trap from {json.dumps(bad)[:60]}', 'odd-badger', 'Pia', json.dumps(bad))
+v, err = call('anon', SEE, 'sly-badger')
+check(err is None and v == {'code': 'sly-badger', 'name': 'Pia', 'board': TB, 'yours': False, 'tries': 0, 'bit': 0, 'lost': 0, 'clean': 0, 'you': None}, f'anybody can look at a trap, signed in or not ({err or v})')
+check(call('anon', SEE, 'no-badger') == (None, None), 'one that isn’t there is nothing')
+raises('anon', TRY, 'permission denied', 'trying it takes at least a guest account', 'sly-badger', json.dumps(OK4), None)
+v, err = call(Q, TRY, 'sly-badger', json.dumps([[0, 1, 2, 9], OK4[0], [4, 5, 9, 12]] + OK4[1:]), None)
+check(err is None and v['you'] == {'won': True, 'mistakes': 2, 'bit': True, 'name': None} and (v['tries'], v['bit'], v['lost'], v['clean']) == (1, 1, 0, 0) and 'people' not in v, f'the database works out how it went ({err or v})')
+v, err = call(Q, TRY, 'sly-badger', json.dumps(OK4), None)
+check(err is None and v['you']['mistakes'] == 2 and v['tries'] == 1, f'only the first try counts ({err or v})')
+v, err = call(Q, TRY, 'sly-badger', None, 'Quin')
+check(err is None and v['you']['name'] == 'Quin', f'they can say who they were afterwards ({err or v})')
+v, err = call(S, TRY, 'sly-badger', json.dumps([[0, 4, 8, 12], [1, 4, 8, 12], [2, 4, 8, 12], [3, 4, 8, 12]]), 'rudeword')
+check(err is None and v['you'] == {'won': False, 'mistakes': 4, 'bit': False, 'name': None} and v['lost'] == 1, f'running out of guesses is a try too, and a rude name is left out ({err or v})')
+for bad in ([], OK4[:3], [[0, 1, 2, 3]] * 4, OK4 + [[0, 1, 2, 4]], [[0, 1, 2]] + OK4[1:], [[0, 1, 2, 16]] + OK4, [[0, 0, 1, 2]] + OK4, [['x', 1, 2, 3]] + OK4, [[0, 4, 8, 12]] * 5, {'a': 1}, [1, 2, 3, 4], OK4[:3] + [[12, 13, 14, 3]]):
+    raises(T, TRY, 'That isn’t a finished game', f'not a finished game: {json.dumps(bad)[:60]}', 'sly-badger', json.dumps(bad), None)
+check(owner("select count(*) from private.trap_tries where code = 'sly-badger'")[0][0] == 2, 'and none of those is kept')
+v, err = call(P, TRY, 'sly-badger', json.dumps(OK4), 'Pia')
+check(err is None and v['tries'] == 2 and v['yours'] and v['you'] is None, f'the owner’s own try doesn’t count ({err or v})')
+check(v['caught'] == {'0': 1, '1': 1, '2': 1, '3': 1, '4': 1, '8': 1, '9': 1, '12': 2} and [x['name'] for x in v['people']] == [None, 'Quin'], f'the owner sees which words caught people, and who came by ({v["caught"]} {v["people"]})')
+call(T, SET, 'calm-badger', 'Tess', json.dumps(TB))
+v, err = call(Q, TRY, 'calm-badger', json.dumps([[8, 9, 10, 0]] + OK4), None)
+check(err is None and v['you'] == {'won': True, 'mistakes': 1, 'bit': False, 'name': None}, f'a bait that was in its own group when another word was wrong hasn’t caught anybody ({err or v})')
+v, err = call(S, TRY, 'calm-badger', json.dumps([[8, 9, 0, 1]] + OK4), None)
+check(err is None and v['you']['bit'], f'two words from one group and two from another could have been meant either way ({err or v})')
+v, err = call(T, SEE, 'calm-badger')
+check(err is None and v['caught'] == {'0': 2, '1': 1, '8': 1, '9': 1} and (v['tries'], v['bit']) == (2, 1), f'and only the words that were out of place are counted ({err or v})')
+check(call(T, 'select public.drop_trap(%s)', 'calm-badger') == (True, None), 'its owner takes it down')
+v, err = call(P, 'select public.my_games()')
+check(err is None and [(x['code'], x['yours'], x['head']['game']) for x in v['matches']] == [('loud-parrot', ['a'], 'beat-my-daily')] and [(x['code'], x['tries'], x['bit']) for x in v['traps']] == [('sly-badger', 2, 1)] and 'board' not in v['traps'][0], f'a player’s list has their matches and their traps ({err or v})')
+v, err = call(S, 'select public.my_games()')
+check(err is None and v == {'matches': [], 'traps': []}, f'and nobody else’s ({err or v})')
+raises('anon', 'select public.my_games()', 'permission denied', 'signed-out visitors have no list')
+d, err = call(Q, 'select public.my_data()')
+check(err is None and d['traps_tried'][0]['code'] == 'sly-badger' and call(P, 'select public.my_data()')[0]['traps_set'][0]['code'] == 'sly-badger', 'a player’s download has their traps and tries in it')
+for t in ('traps', 'trap_tries'):
+    raises(P, f'select count(*) from private.{t}', 'permission denied', f'players cannot read private.{t}')
+check(call(Q, 'select public.drop_trap(%s)', 'sly-badger') == (False, None) and call(P, SEE, 'sly-badger')[0] is not None, 'only its owner can take a trap down')
+for i in range(39):
+    call(P, SET, f'silly-{"abcdefgh"[i % 8] * 3}{"stuvw"[i // 8] * 3}', 'Pia', json.dumps(TB))
+raises(P, SET, 'a lot of traps', 'one player can set forty traps a day', 'silly-badger', 'Pia', json.dumps(TB))
+call(S, 'select public.delete_my_account()')
+check(call('anon', SEE, 'sly-badger')[0]['tries'] == 1, 'deleting an account takes its tries out')
+owner("update private.traps set touched = touched - interval '29 days'"); call('anon', SEE, 'sly-badger'); owner("update private.traps set touched = touched - interval '2 days'")
+call(Q, SET, 'new-badger', 'Quin', json.dumps(TB))
+check([x[0] for x in owner('select code from private.traps order by code')] == ['new-badger', 'sly-badger'], 'traps nobody looked at for 30 days are gone')
+check(call(P, 'select public.drop_trap(%s)', 'sly-badger') == (True, None) and call('anon', SEE, 'sly-badger') == (None, None) and owner("select count(*) from private.trap_tries where code = 'sly-badger'")[0][0] == 0, 'the owner can take one down, tries and all')
+
 print('\nAll database checks passed.' if not fails else f'\n{len(fails)} FAILED')
 sys.exit(1 if fails else 0)

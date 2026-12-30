@@ -23,8 +23,9 @@ function mount(root, m, ctx) {
     const h = H(), ph = h.phase || 'lobby', i = ph + h.n;
     if (i !== shown) { if (view === 'play' && ph === 'end' && shown === 'play' + h.n) { shown = i; const v = view; wait(1500).then(() => { if (alive && view === v && H().phase === 'end') go('end'); }); if (part) part(); return; } shown = i; go(ph); } else if (part) part();
   }
-  function begin(seats) {
-    const h = H(), n = h.phase ? (h.n || 0) + 1 : 0, count = seats.length <= 3 ? 6 : seats.length <= 5 ? 7 : 8, set = T.deal(count, h.recent || []), fresh = !h.phase || h.phase === 'lobby';
+  const next = () => (H().phase ? (H().n || 0) + 1 : 0), begin = seats => { const n = next(); m.once(n, () => { if (next() === n) deal(seats, n); }); };
+  function deal(seats, n) {
+    const h = H(), count = seats.length <= 3 ? 6 : seats.length <= 5 ? 7 : 8, set = T.deal(count, h.recent || []), fresh = !h.phase || h.phase === 'lobby';
     let order;
     do order = mp.shuffle(set.flatMap(k => G(k).words)); while (set.some(k => G(k).words.every((w, i) => order.indexOf(w) === order.indexOf(G(k).words[0]) + i)));
     m.setHead({phase: 'play', n, set, order, hints: [], since: fresh ? n : h.since || 0, span: READY, at: Date.now() + READY, recent: [...set, ...(h.recent || [])].slice(0, 40)});
@@ -187,5 +188,10 @@ mp.modes.push({id: 'stitch-up', game: 'running-stitch', name: 'Stitch-Up', playe
     'Tap four in order, from either end. If you’re first, the group is yours and it’s gone for everybody else.',
     'Get one wrong and you’re tangled up for a few seconds while the others carry on.',
     'Most groups at the end wins the board.'],
+  gist(m, live) {
+    const h = m.head, n = h.phase ? (h.n || 0) + (h.phase === 'end' ? 1 : 0) : 0;
+    if (!live) return {say: m.others().length ? `With ${list(m.others().map(o => o.name))}${n ? `, ${many(n, 'board')} so far` : ''}` : 'Nobody has joined yet'};
+    return h.phase === 'play' ? {say: `Board ${h.n - (h.since || 0) + 1} is starting`, turn: true} : {say: `${h.phase || 'lobby'} ${h.n || 0}`};
+  },
   joins: host => `${host} is about to start a race.`, mount});
 })();

@@ -283,10 +283,52 @@ async function flush() {
 }
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 
+// How each daily was played -------------------------------------------------------------------
+// After every guess: how long it had taken, how far the player had got and how many mistakes they'd made. It's kept in this browser,
+// and goes nowhere unless they join a game of Beat My Daily, where their friends race it. The clock stops while the page is closed or
+// out of sight. Nothing here can get in the way of the puzzle itself.
+const runs = (() => {
+  const KEY = 'corkboard-runs-v1', KEEP = 28, safe = fn => (...a) => { try { return fn(...a); } catch (e) { return null; } };
+  let on = null;   // the daily whose clock is ticking on this page: {key, from}
+  const read = () => { const x = JSON.parse(localStorage.getItem(KEY) || '{}'); return x && typeof x === 'object' ? x : {}; };
+  const write = all => { const keys = Object.keys(all).sort(); keys.slice(0, Math.max(0, keys.length - KEEP)).forEach(k => delete all[k]); localStorage.setItem(KEY, JSON.stringify(all)); };
+  const mine = (all, key) => (all[key] && state.user && all[key].u === state.user.id ? all[key] : null);
+  const far = s => (s.game === 'thread-the-needle' ? s.thread.length - 1 : s.solved.length);
+  // The time so far goes into the record, and the clock starts again from now, or stops
+  const tick = (all, run, go) => { if (on && on.from) run.ms += Date.now() - on.from; if (on) on.from = go ? Date.now() : 0; };
+  const opened = safe((game, day, s) => {
+    const key = `${day}/${game}`, all = read();
+    if (on && mine(all, on.key)) { tick(all, all[on.key], false); write(all); }
+    on = null;
+    if (!s || s.status !== 'play') return;
+    const last = (mine(all, key) || {log: []}).log.slice(-1)[0] || [0, 0, 0], same = last[1] === far(s) && last[2] === s.mistakes;
+    if (!mine(all, key) && same) all[key] = {u: state.user.id, ms: 0, log: []};
+    else if (!same) delete all[key];   // some of it was played on another device, so there's no knowing how long that took
+    write(all);
+    if (all[key]) on = {key, from: document.visibilityState === 'hidden' ? 0 : Date.now()};
+  });
+  const guessed = safe((game, day, s) => {
+    const key = `${day}/${game}`, all = read(), run = mine(all, key);
+    if (!on || on.key !== key || !run || s.result === 'already') return;
+    tick(all, run, true);
+    run.log.push([run.ms, far(s), s.mistakes, s.status]);
+    write(all);
+    if (s.status !== 'play') on = null;
+  });
+  const pause = safe(go => { if (!on) return; const all = read(), run = mine(all, on.key); if (!run) return; if (go) { if (!on.from) on.from = Date.now(); } else { tick(all, run, false); write(all); } });
+  addEventListener('visibilitychange', () => pause(document.visibilityState !== 'hidden'));
+  addEventListener('pagehide', () => pause(false));
+  return {
+    opened, guessed,
+    // {log: [[ms, how far, mistakes, status]], ms: the time so far}, or null if this browser hasn't seen all of it
+    get: safe((game, day) => { const key = `${day}/${game}`, run = mine(read(), key); return run ? {log: run.log, ms: run.ms + (on && on.key === key && on.from ? Date.now() - on.from : 0)} : null; })
+  };
+})();
+
 // Daily puzzles -------------------------------------------------------------------------------
 const daily = {
-  get: (game, day) => rpc('get_daily', {p_game: game, p_day: day}),
-  guess: (game, day, words) => rpc('submit_guess', {p_game: game, p_day: day, p_words: words}),
+  get: (game, day) => rpc('get_daily', {p_game: game, p_day: day}).then(s => { runs.opened(game, day, s); return s; }),
+  guess: (game, day, words) => rpc('submit_guess', {p_game: game, p_day: day, p_words: words}).then(s => { runs.guessed(game, day, s); return s; }),
   days: game => rpc('daily_days', {p_game: game}),
   board: (game, day) => rpc('leaderboard', {p_game: game, p_day: day}, false),
   allTime: game => rpc('leaderboard_all', {p_game: game}, false),
@@ -296,7 +338,7 @@ const daily = {
 
 site.cloud = {
   CONFIG, state, on, load, guest, rpc, client: () => client, profile, setName, sendLink, google, signOut, deleteAccount, myData,
-  queueSave, flush, syncPractice, daily, afterSignIn, hasStoredSession, isCallback, friendly,
+  queueSave, flush, syncPractice, daily, runs, afterSignIn, hasStoredSession, isCallback, friendly,
   dates: {today, shift, number, dayOf, start, pretty, untilTomorrow, launch: CONFIG.launch}
 };
 })();

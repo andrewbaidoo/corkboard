@@ -43,8 +43,9 @@ function mount(root, m, ctx) {
   }
 
   // ---------- starting ----------
-  function begin(seats) {
-    const h = H(), n = h.phase ? (h.n || 0) + 1 : 0, all = mp.shuffle(mp.boards.map(b => b.n), mp.dice(h.seed || 1)), b = mp.boards[all[n % all.length]], first = mp.rnd(seats.length), clock = seats.filter(s => !isBot(s)).length > 1;
+  const next = () => (H().phase ? (H().n || 0) + 1 : 0), begin = seats => { const n = next(); m.once(n, () => { if (next() === n) deal(seats, n); }); };
+  function deal(seats, n) {
+    const h = H(), all = mp.shuffle(mp.boards.map(b => b.n), mp.dice(h.seed || 1)), b = mp.boards[all[n % all.length]], first = mp.rnd(seats.length), clock = seats.filter(s => !isBot(s)).length > 1;
     m.setHead({phase: 'play', n, board: b.n, order: mp.shuffle(b.groups.flatMap(g => g.words)), table: seats, cap: seats[first], k: 0, log: [], st: '', votes: null, named: null, span: LONG + 20000, end: clock ? Date.now() + LONG + 20000 : 0});
   }
   function lobby() {
@@ -73,6 +74,7 @@ function mount(root, m, ctx) {
   }
 
   // ---------- the guesses so far, and who was behind them ----------
+  const small = host => mp.fit([...host.querySelectorAll('.mp-four > span')], 6);
   function record(log, told) {
     const b = board();
     return el('ol', {class: 'mp-log'}, log.map(g => {
@@ -114,6 +116,7 @@ function mount(root, m, ctx) {
       clear.disabled = !picksOf(me).length || sent === `${h.n}-${h.k}`;
       who.replaceChildren(...h.table.map(x => el('li', {class: x === h.cap ? 'mp-now' : ''}, mp.face(x, nameOf(x)), el('span', null, At(x)), el('small', null, x === h.cap ? 'guessing' : !isBot(x) && x !== me && !m.here(x) ? 'away' : ''))));
       past.replaceChildren(...(h.log.length ? [el('h2', {class: 'mp-sub'}, 'So far'), record(h.log.slice().reverse())] : []));
+      small(past);
     }
     async function step() {
       if (moving) return;
@@ -155,6 +158,7 @@ function mount(root, m, ctx) {
     const grid = el('div', {class: 'mp-suspects'}), said = el('p', {class: 'mp-callout', role: 'status', 'aria-live': 'polite'});
     st.spot.append(grid);
     st.after.append(said, el('h2', {class: 'mp-sub'}, 'What happened'), record(h.log, true));
+    small(st.after);
     let going = false;
     const forWho = s => { const v = m.seats[s] && m.seats[s].v; return v && v.n === n ? v.for : null; };
     function draw() {
@@ -192,6 +196,7 @@ function mount(root, m, ctx) {
       Object.keys(votes).length ? el('ul', {class: 'mp-people mp-votes'}, Object.entries(votes).map(([s, t]) => el('li', null, mp.face(s, nameOf(s)), el('span', null, `${At(s)} said ${t === me ? 'you' : nameOf(t)}`)))) : null,
       el('h2', {class: 'mp-sub'}, 'Points'), el('ul', {class: 'mp-people'}, pts.map(x => el('li', null, mp.face(x.s, nameOf(x.s)), el('span', null, At(x.s)), el('b', null, x.p)))),
       el('h2', {class: 'mp-sub'}, 'What happened'), record(h.log, true));
+    small(st.after);
     part = () => {
       const seats = Object.keys(m.seats).sort().filter(s => isBot(s) || s === me || m.here(s));
       row.replaceChildren(btn('Another round', () => { cue('stamp'); begin(seats); }, true), m.local ? '' : btn('Change who’s playing', () => m.setHead({phase: 'lobby'})));
@@ -295,5 +300,11 @@ mp.modes.push({id: 'hoodwinker', game: 'red-herring', name: 'The Hoodwinker', pl
     'One of you is the Hoodwinker. They can see the answers, and they want the team to make three mistakes.',
     'Once a round the Hoodwinker can swap a word in somebody else’s guess.',
     'If the board is lost, you all point at somebody. Pick out the Hoodwinker and the team still wins.'],
+  gist(m, live) {
+    const h = m.head, who = s => (m.seats[s] ? m.seats[s].name : 'Somebody'), n = h.phase ? (h.n || 0) + (h.phase === 'end' ? 1 : 0) : 0;
+    if (!live) return {say: m.others().length ? `With ${list(m.others().map(o => o.name))}${n ? `, ${mp.many(n, 'round')} so far` : ''}` : 'Nobody has joined yet'};
+    if (h.phase === 'play' && (h.table || []).includes(m.me)) return h.cap === m.me ? {say: `It’s your guess (${h.k + 1})`, turn: true} : {say: `${who(h.cap)} is guessing`, turn: h.k === 0};
+    return h.phase === 'vote' ? {say: 'Who’s the Hoodwinker?', turn: true} : {say: h.phase || 'lobby'};
+  },
   joins: host => `${host} wants you on the team.`, mount});
 })();

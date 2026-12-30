@@ -32,9 +32,17 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 .mp-code input{width:min(230px,58vw)}
 .mp-how{margin-top:42px}
 .mp-how h2,.mp-side h2{margin:0 0 12px;font-size:clamp(32px,4.4vw,42px)}
-.mp-games{margin:0;padding:0;list-style:none}
-.mp-games li{display:flex;align-items:center;gap:22px}
-.mp-games a{min-width:180px;color:inherit;font:400 28px/44px var(--big);text-underline-offset:5px;text-decoration-thickness:2px}
+/* Your games: a quiet row each, and one in the game's own colour when it's your move */
+.mp-yours{margin:30px 0 34px}
+.mp-yours h2{margin:0 0 10px;font-size:clamp(32px,4.4vw,42px)}
+.mp-games{display:grid;gap:4px;max-width:860px;margin:0;padding:0;list-style:none}
+.mp-games li{display:flex;align-items:center;gap:6px 14px;padding:0 14px 0 0;border-radius:var(--r);background:var(--faint)}
+.mp-games a{flex:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px;min-width:0;min-height:52px;padding:9px 0 9px 14px;color:inherit;font-weight:600;line-height:1.35;text-decoration:none}
+.mp-games a b{font:400 28px/1.1 var(--big)}
+.mp-games a:hover span{text-decoration:underline 2px;text-underline-offset:5px}
+.mp-games .mp-link{font-size:15px;font-weight:500}
+.mp-games .mp-turn{background:var(--game,var(--solid));color:#000}
+.mp-games .mp-turn:not([data-game]),.mp-games .mp-turn[data-game=""]{background:var(--solid);color:var(--solid-fg)}
 
 /* Inside a match: whose game it is and the score, on one line */
 .mp-match>*{max-width:1320px}
@@ -72,6 +80,10 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 .mp-invite{width:100%}
 .mp-bigcode{margin:4px 0 14px!important;font:400 clamp(46px,8vw,68px)/.95 var(--big)}
 .mp-invite .mp-small{margin:14px 0 0}
+.mp-qr{display:block;width:132px;margin:16px 0 0;padding:0;border:0;border-radius:var(--r);background:#fff;cursor:pointer;box-shadow:0 0 0 2px var(--fg)}
+.mp-qr svg,.mp-scan svg{display:block;width:100%;border-radius:var(--r);background:#fff;fill:#000}
+.mp-scan{width:min(440px,calc(100vw - 32px))}
+.mp-scan p{margin:16px 0}
 
 /* Building a board: eight tiles a group, four of them picked */
 .mp-groups{display:grid;gap:26px clamp(26px,3.4vw,46px)}
@@ -129,7 +141,8 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 @media (max-width:699px){.rh-card .mp-dots:not(.x){flex-wrap:nowrap;gap:0}.rh-card .mp-dots .mp-face+.mp-face{margin-left:var(--pull,2px)}}
 .mp-on .mp-face{box-shadow:0 0 0 1.5px var(--solid-fg)}
 .mp-lede:has(.mp-clock){display:flex;align-items:baseline;justify-content:space-between;gap:16px}
-.mp-clock{font:400 34px/1 var(--big);font-variant-numeric:tabular-nums}
+.mp-clock{flex:none;white-space:nowrap;font:400 34px/1 var(--big);font-variant-numeric:tabular-nums}
+.mp-after .mp-row+.mp-callout:empty+.mp-people{margin-top:14px}
 .mp-hurry{animation:hurry 1s steps(2) infinite}
 @keyframes hurry{50%{opacity:.35}}
 @media (min-width:1000px){.mp-lede:has(.mp-clock){flex-direction:column;gap:12px}.mp-clock{font-size:clamp(56px,6vw,84px)}}
@@ -204,8 +217,8 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 .mp-snapped i{width:44%!important;transform-origin:0 50%;animation:fall-l .7s cubic-bezier(.5,0,.8,.4) forwards}
 .mp-snapped i::after{display:none}
 .mp-snapped i+i{display:block;left:auto;right:0;transform-origin:100% 50%;animation-name:fall-r}
-@keyframes fall-l{to{transform:rotate(16deg);opacity:.35}}
-@keyframes fall-r{to{transform:rotate(-16deg);opacity:.35}}
+@keyframes fall-l{70%{opacity:1}to{transform:rotate(30deg);opacity:0}}
+@keyframes fall-r{70%{opacity:1}to{transform:rotate(-30deg);opacity:0}}
 .mp-link2 .mp-callout{margin-top:12px!important}
 .mp-link2 .mp-row{min-height:48px}
 .mp-chain{display:flex;flex-wrap:wrap;gap:10px 0;margin:0 0 18px;padding:0;list-style:none}
@@ -229,7 +242,7 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 .mp-race .mp-claimed{background:var(--me);color:#fff;box-shadow:none!important;opacity:.16;animation:took 1.5s calc(var(--i,0)*70ms) both}
 .mp-race .mp-claimed.mp-old{animation:none}
 @keyframes took{0%{opacity:1;transform:scale(1.06)}12%{transform:none}70%{opacity:1}100%{opacity:.16}}
-.mp-count{position:absolute;inset:0 0 auto;display:grid;place-items:center;height:min(100%,360px);font:400 clamp(150px,34vw,260px)/1 var(--big);pointer-events:none}
+.mp-racebox .mp-count{position:absolute;inset:0 0 auto;display:grid;place-items:center;height:min(100%,360px);font:400 clamp(150px,34vw,260px)/1 var(--big);pointer-events:none}
 .mp-racers{flex-direction:column;gap:4px}
 .mp-racers li{padding:5px 14px 5px 9px}
 .mp-racers b{margin-left:auto;font-size:30px}
@@ -252,9 +265,41 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 @media (hover:hover){.mp-block:not([data-game]):hover{background:var(--fg);color:var(--bg);box-shadow:inset 0 0 0 3px var(--fg)}}
 .mp-games4{display:grid;gap:6px;margin:6px 0 20px}
 @media (min-width:760px){.mp-games4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.mp-games4 .mp-block{display:flex;align-items:flex-end;min-height:clamp(120px,24vw,230px);border:0;text-align:left;cursor:pointer}
+.mp-games4 .mp-block{overflow:clip;display:flex;align-items:flex-end;min-height:clamp(120px,24vw,230px);border:0;text-align:left;cursor:pointer}
 .mp-games4 .nm{font-size:clamp(64px,min(17vw,8.4vw),112px);color:inherit}
 @media (max-width:759px){.mp-games4 .nm{font-size:min(84px,calc((100vw - 68px)/6.4))}}
+/* Beat My Daily with friends: today's four on the left, each saying who has played it, and the week as a chart of squares */
+.mp-daily .mp-block{position:relative;flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:clamp(148px,25vw,236px);container-type:inline-size}
+.mp-daily .nm{order:2;font-size:min(104px,26cqw)}
+.mp-daily .mp-state{order:1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;max-width:none;min-height:24px;font-size:17px;line-height:1.3}
+.mp-faces{display:flex}
+.mp-faces:empty{display:none}
+.mp-faces .mp-face+.mp-face{margin-left:-5px}
+.mp-block .mp-face{box-shadow:0 0 0 2px var(--game)}
+.mp-daily .mp-played{background:var(--faint);color:light-dark(#000,var(--game))}
+.mp-daily .mp-played .mp-state{color:var(--fg)}
+.mp-daily .mp-played .mp-face{box-shadow:none}
+@media (hover:hover){.mp-daily .mp-block:hover{background:#000;color:var(--game)}.mp-daily .mp-block:hover .mp-face{box-shadow:0 0 0 2px #000}}
+@media (max-width:759px){.mp-daily .mp-games4{grid-template-columns:repeat(2,minmax(0,1fr))}.mp-daily .mp-block{min-height:158px;padding:12px 12px 11px}.mp-daily .mp-state{font-size:15.5px}}
+.mp-date{max-width:none!important}
+.mp-chart{display:grid;grid-template-columns:max-content repeat(7,minmax(0,40px));gap:5px;align-items:center;margin:0 0 16px;font-weight:600}
+.mp-chart>span:not(.mp-sq){text-align:center;font-size:15px;color:var(--soft)}
+.mp-chart>.mp-now{color:var(--fg)!important;box-shadow:inset 0 -3px 0 var(--fg)}
+.mp-chart>b{padding:0 9px 0 0;font:400 24px/1 var(--big);color:light-dark(#000,var(--game))}
+.mp-sq{display:grid;place-items:center;grid-auto-flow:column;width:100%;aspect-ratio:1;min-width:0;padding:0;border:0;border-radius:5px;background:var(--faint);color:#fff;font:400 20px/1 var(--big)}
+button.mp-sq{cursor:pointer}
+.mp-sq .mp-face{width:100%;height:100%;border-radius:0;background:none;font:400 21px/1 var(--big)}
+.mp-won{background:var(--me,var(--fg))}
+.mp-won:has(.mp-c-a:only-child){--me:#d3202f}.mp-won:has(.mp-c-b:only-child){--me:#1a62e8}.mp-won:has(.mp-c-c:only-child){--me:#0b7d43}.mp-won:has(.mp-c-d:only-child){--me:#8033f0}.mp-won:has(.mp-c-e:only-child){--me:#b8420b}.mp-won:has(.mp-c-f:only-child){--me:#0b6e83}.mp-won:has(.mp-c-g:only-child){--me:#b9155c}.mp-won:has(.mp-c-h:only-child){--me:#5b4636}
+.mp-n2{grid-template-columns:1fr 1fr;overflow:hidden;background:none}
+.mp-n2 .mp-face{background:var(--me);font-size:17px}
+.mp-n3{background:var(--fg);color:var(--bg)}
+.mp-one{background:none;box-shadow:inset 0 0 0 2.5px var(--line,var(--soft));color:var(--fg)}
+.mp-one .mp-face{color:var(--fg);font-size:19px}
+.mp-off{opacity:.42}
+@media (hover:hover){button.mp-sq:hover{outline:3px solid var(--fg);outline-offset:1px}}
+.mp-more .mp-row{margin:0 0 8px}
+.mp-practice [data-act="copy"]{display:none}
 .mp-real .rh-wrap,.mp-real .kn-wrap,.mp-real .gk-wrap{padding:0 0 8px;margin:0}
 .mp-real a[href="#beat"],.mp-real .rh-ctrl a[href="#daily"],.mp-real .kn-ctrl a[href="#daily"],.mp-real .gk-ctrl a[href="#daily"]{display:none}
 .mp-real a[href="#daily"]{pointer-events:none;text-decoration:none}
@@ -295,3 +340,26 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 
 .mp-lost{position:fixed;left:50%;bottom:18px;z-index:30;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);margin:0!important;padding:12px 18px;border-radius:var(--r);background:var(--solid);color:var(--solid-fg);font-weight:600;font-size:17px}
 .mp-say a{color:inherit;text-underline-offset:4px;text-decoration-thickness:2px}
+.mp-face-two{font-size:10.5px;letter-spacing:-.03em}
+.mp-face-big.mp-face-two{font-size:18px}
+.mp-dots .mp-face-two{font-size:8.5px}
+
+/* Tourist Trap: how many each word has caught, on the owner's board, and the visitor's name afterwards */
+.mp-caught .rh-card em{position:absolute;left:7px;top:6px;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:var(--faint);font:600 14px/24px var(--text);font-style:normal;text-align:center}
+.mp-caught .mp-most em{background:#d3202f;color:#fff}
+main .mp-small a{color:inherit;font-weight:600;text-underline-offset:3px}
+.mp-invite+.mp-small{margin-top:18px}
+.mp-sign{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:22px 0 0}
+.mp-sign .mp-name{margin:0;width:min(230px,100%)}
+.mp-sign input{height:48px;padding:0 14px;border:2px solid var(--fg);border-radius:var(--r);background:var(--tile);color:var(--fg);font-size:18px;font-weight:600}
+
+/* Shouting across the table */
+.mp-mouth{min-height:40px;padding:0 15px;border:0;border-radius:var(--r);background:none;color:inherit;font-weight:600;cursor:pointer;box-shadow:inset 0 0 0 2px var(--fg);transition:var(--press)}
+@media (max-width:374px){.mp-mouth{padding:0 9px}.menu:has(.mp-mouth:not([hidden])) .pill{margin:0;padding:0 9px}.bar:has(.mp-mouth:not([hidden])){gap:6px}}
+.mp-mouth[aria-expanded=true]{background:var(--solid);color:var(--solid-fg)}
+.mp-shouts{position:absolute;right:calc(var(--edge) + 4px);top:calc(var(--bar) - 2px);z-index:25;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:min(430px,calc(100vw - 2*var(--edge)));padding:10px;border-radius:var(--r);background:var(--solid)}
+.mp-shouts .btn{min-height:44px;padding:0 15px;background:var(--solid-fg);color:var(--solid)}
+.mp-heard{position:fixed;right:var(--edge);top:calc(var(--bar) + 4px);z-index:40;display:grid;gap:8px;justify-items:end;pointer-events:none}
+.mp-bubble{position:relative;display:flex;align-items:center;gap:10px;margin:0!important;padding:9px 18px 9px 11px;border-radius:26px 5px 26px 26px;background:var(--solid);color:var(--solid-fg);transform-origin:100% 0;box-shadow:0 0 0 3px var(--bg)}
+.mp-bubble b{font:400 34px/1 var(--big)}
+@media (prefers-reduced-motion:no-preference){.mp-bubble{animation:mp-pop .42s cubic-bezier(.3,1.7,.5,1),mp-gone .3s 2.9s forwards}@keyframes mp-pop{from{transform:scale(.3) rotate(9deg);opacity:0}}@keyframes mp-gone{to{opacity:0;transform:translateY(-8px)}}}

@@ -1,6 +1,7 @@
 /* Hanging by a Thread. Take turns: each word has to join on to the one before, as one word (SUN FLOWER) or two (FLOWER BED). The
    thread burns down as you think, a little faster with every word. If it runs out, it snaps, and that's a point to the other player.
-   head: {phase: 'lobby' | 'play' | 'end', n: which game, t: which thread, words: [{w, by}], turn, end, span: the clock, snap: {by, could},
+   head: {phase: 'lobby' | 'play' | 'end', n: which game, t: which thread, words: [{w, by}], turn, end, span: the clock, full: what the clock started
+   with, snap: {by, could}, refused: a word the other player just said no to,
    ask: {w, by} a join we don't know, that the other player is asked about, pts: {a, b}, start: who began this thread, best: [longest thread]} */
 (() => {
 'use strict';
@@ -41,9 +42,9 @@ function mount(root, m, ctx) {
   const could = h => { const c = cur(h), good = (L.known.get(c) || []).filter(w => !used(h).includes(w) && open(w, h).length > 1), more = L.after(c).filter(w => !used(h).includes(w) && open(w, h).length > 1); return mp.shuffle(good.length ? good : more.slice(0, 12)).slice(0, 3); };
   function thread(h, start, extra) {
     const words = mp.shuffle(L.first).filter(w => (L.known.get(w) || []).length > 8), was = h.seenFirst || [], w = words.find(x => !was.includes(x)) || words[0];
-    m.setHead({...extra, words: [{w, by: ''}], turn: start, start, snap: null, ask: null, span: FIRST + 3000, end: Date.now() + FIRST + 3000, seenFirst: [w, ...was].slice(0, 40)});
+    m.setHead({...extra, words: [{w, by: ''}], turn: start, start, snap: null, ask: null, refused: null, span: FIRST + 3000, full: FIRST + 3000, end: Date.now() + FIRST + 3000, seenFirst: [w, ...was].slice(0, 40)});
   }
-  function add(w, by) { const h = H(), words = [...h.words, {w, by}], span = spanFor(words.length); m.setHead({words, turn: by === 'a' ? 'b' : 'a', ask: null, span, end: Date.now() + span}); }
+  function add(w, by) { const h = H(), words = [...h.words, {w, by}], span = spanFor(words.length); m.setHead({words, turn: by === 'a' ? 'b' : 'a', ask: null, refused: null, span, full: span, end: Date.now() + span}); }
   function snap(by) {
     const h = H();
     if (h.snap || h.phase !== 'play') return;
@@ -54,7 +55,7 @@ function mount(root, m, ctx) {
 
   function lobby() {
     body.append(el('p', {class: 'mp-lede'}, 'Two players. You both need to be here, because the clock runs the whole time.'));
-    part = mp.lobby(body, m, ctx, {min: 2, max: 2, auto: true, title: 'Get a friend in', start: () => thread(H(), mp.rnd(2) ? 'a' : 'b', {phase: 'play', n: 0, t: 0, pts: {a: 0, b: 0}, best: []})}).draw;
+    part = mp.lobby(body, m, ctx, {min: 2, max: 2, auto: true, title: 'Get a friend in', start: () => m.once('0-0', () => { if (!H().phase) thread(H(), mp.rnd(2) ? 'a' : 'b', {phase: 'play', n: 0, t: 0, pts: {a: 0, b: 0}, best: []}); })}).draw;
   }
 
   function play() {
@@ -137,12 +138,12 @@ function mount(root, m, ctx) {
       row.replaceChildren(btn('Next thread', next, true));
       if (h.snap.by !== me && !solo) said.textContent += ` ${name()} starts the next one.`;
     }
-    const next = () => { const h = H(); if (!h.snap || h.phase !== 'play') return; cue('stamp'); thread(h, h.snap.by, {t: h.t + 1, refused: null}); };
+    const next = () => { const h = H(); if (!h.snap || h.phase !== 'play') return; cue('stamp'); m.once(`${h.n}-${h.t + 1}`, () => { const x = H(); if (x.snap && x.phase === 'play' && x.n === h.n && x.t === h.t) thread(x, x.snap.by, {t: x.t + 1}); }); };
     async function step() {
       if (moving) return;
       const h = H(), id = `${h.n}-${h.t}`;
       if (id !== thr) { thr = id; len = h.words.length; cord.classList.remove('mp-snapped'); said.textContent = ''; }
-      else if (h.words.length > len) { len = h.words.length; if (h.refused) m.head.refused = null; await joined(h); if (!alive || view !== 'play') return; said.textContent = ''; }
+      else if (h.words.length > len) { len = h.words.length; await joined(h); if (!alive || view !== 'play') return; said.textContent = ''; }
       if (H().snap) { if (!cord.classList.contains('mp-snapped')) await broke(H()); return; }
       if (H().phase !== 'play') return;
       draw();
@@ -150,18 +151,26 @@ function mount(root, m, ctx) {
     part = step;
     stop.push(m.hear(seat => { if (seat === them && !moving && H().phase === 'play' && !H().snap && !H().ask && H().turn === them) { const t = Math.min(14, (m.live[them] || {}).typed || 0); over.replaceChildren(t ? el('span', {class: 'mp-typing'}, '•'.repeat(t)) : el('span', {class: 'mp-wait2'}, `${name()}’s turn`)); } }));
     // The clock. Whoever's turn it is runs out on their own device; the other one only steps in if that didn't happen.
+    // If they close the page in the middle of their turn, the other one's page keeps the clock where it was and starts it again when
+    // they're back. When both have been away, whoever's turn it is gets a new one.
+    let away = null, late = 0, back = 0, ran = '';   // ran: the turn whose clock this page has seen running
     const tick = setInterval(() => {
-      const h = H();
-      if (h.phase !== 'play' || h.snap || !h.end) { if (h.ask) cord.style.setProperty('--left', Math.min(1, h.ask.left / h.span)); return; }
-      if (h.turn !== me && !m.here(them)) return;
-      const ms = clock(`${h.n}-${h.t}-${h.words.length}-${h.end}`, h.end, h.span);
-      cord.style.setProperty('--left', Math.max(0, Math.min(1, ms / h.span)).toFixed(3));
+      const h = H(), full = h.full || h.span;
+      if (h.phase !== 'play' || h.snap || !h.end) { away = null; late = 0; if (h.ask) cord.style.setProperty('--left', Math.min(1, h.ask.left / full)); return; }
+      if (back) { if (h.end !== back.end) back = 0; else { if (Date.now() - back.at > 2500) { const span = Math.max(LEAST, full); back = 0; m.setHead({span, full: span, end: Date.now() + span}); } return; } }
+      const id = `${h.n}-${h.t}-${h.words.length}-${h.end}`;
+      if (h.turn !== me && !m.here(them)) { if (!away || away.id !== id) away = {id, left: ran === id || h.end > Date.now() ? Math.max(4000, clock(id, h.end, h.span)) : Math.max(LEAST, full)}; return; }
+      if (away) { const was = away; away = null; if (was.id === id && h.turn !== me) { m.setHead({span: was.left, end: Date.now() + was.left}); return; } }
+      const ms = clock(id, h.end, h.span);
+      ran = id;
+      cord.style.setProperty('--left', Math.max(0, Math.min(1, ms / full)).toFixed(3));
       cord.classList.toggle('mp-low', ms < 5000);
-      if (ms <= 0 && !solo && h.turn !== me && Date.now() > h.end + 4000) snap(h.turn);
-      if (ms <= 0 && h.turn === me) snap(me);
+      late = ms > 0 ? 0 : late || Date.now();
+      if (late && h.turn === me) snap(me);
+      else if (late && !solo && Date.now() - late > 4000) snap(h.turn);
     }, 100);
     stop.push(() => { clearInterval(tick); m.say({typed: 0}); });
-    { const h = H(); thr = `${h.n}-${h.t}`; len = h.words.length; if (h.turn === me && h.end && Date.now() > h.end && !h.snap) { const span = Math.max(LEAST, h.span); m.setHead({span, end: Date.now() + span}); } }   // back after being away: the clock waited
+    { const h = H(); thr = `${h.n}-${h.t}`; len = h.words.length; if (h.turn === me && h.end && Date.now() > h.end && !h.snap) back = {end: h.end, at: solo ? 0 : Date.now()}; }
     draw();
     step();
   }
@@ -171,7 +180,7 @@ function mount(root, m, ctx) {
     st.say.classList.add('mp-end');
     st.say.textContent = won ? `You win, ${p[me]} to ${p[them]}` : `${name()} wins, ${p[them]} to ${p[me]}`;
     st.spot.append(el('h2', {class: 'mp-sub'}, 'Your longest thread together'), el('ol', {class: 'mp-chain mp-chain-big'}, best.map(w => el('li', null, el('span', null, up(w))))));
-    mp.add(st.after, h.snap && h.snap.could.length ? el('p', null, `The last one snapped at ${up(cur(h))}. ${list(h.snap.could.map(up)).replace(' and ', ' or ')} would have done.`) : null, el('div', {class: 'mp-row'}, btn('Play again', () => { cue('stamp'); thread(h, h.won === 'a' ? 'b' : 'a', {phase: 'play', n: h.n + 1, t: 0, pts: {a: 0, b: 0}, best: [], won: null, refused: null}); }, true)));
+    mp.add(st.after, h.snap && h.snap.could.length ? el('p', null, `The last one snapped at ${up(cur(h))}. ${list(h.snap.could.map(up)).replace(' and ', ' or ')} would have done.`) : null, el('div', {class: 'mp-row'}, btn('Play again', () => { cue('stamp'); m.once(`${h.n + 1}-0`, () => { if (H().phase === 'end' && H().n === h.n) thread(H(), h.won === 'a' ? 'b' : 'a', {phase: 'play', n: h.n + 1, t: 0, pts: {a: 0, b: 0}, best: [], won: null}); }); }, true)));
     part = () => {};
     if (won) { cue('stamp'); const F = window.Corkboard.feel, q = st.spot.getBoundingClientRect(); if (F) F.burst(q.left + q.width / 2, Math.max(120, Math.min(innerHeight * .5, q.top + 160)), {n: 56, w: q.width * .6, h: 60}); } else cue('reveal');
   }
@@ -211,5 +220,10 @@ mp.modes.push({id: 'hanging-by-a-thread', game: 'thread-the-needle', needs: 'mp/
     'You take turns, and the thread burns down while you think. It goes a little faster with every word.',
     'If your thread runs out, it snaps, and that’s a point to the other player. First to three wins.',
     'If we don’t know a join you’re sure about, your friend decides whether it counts.'],
+  gist(m, live) {
+    const h = m.head, o = m.others()[0], p = h.pts || {}, a = p[m.me] || 0, b = o ? p[o.id] || 0 : 0;
+    if (!live) return {say: !o ? 'Nobody has joined yet' : h.phase ? (a === b ? `You and ${o.name} are level, ${a} each` : a > b ? `You’re ahead of ${o.name}, ${a} to ${b}` : `${o.name} is ahead, ${b} to ${a}`) : `With ${o.name}`};
+    return h.phase === 'play' && h.turn === m.me && !h.snap ? {say: `Your turn, after ${up(h.words[h.words.length - 1].w)}`, turn: true} : {say: `${h.phase || 'lobby'} ${h.turn}`};
+  },
   joins: host => `${host} has the other end of the thread.`, mount});
 })();

@@ -30,9 +30,10 @@ mp.eyes = () => { const t = document.createElement('template'); t.innerHTML = EY
 
 const pen = document.createElement('canvas').getContext('2d');
 // Long words get smaller letters, so they stay inside their tile.
-mp.fit = cards => {
+mp.fit = (cards, gap = 10) => {
   if (!cards.length) return;
-  const cs = getComputedStyle(cards[0]), base = parseFloat(cs.fontSize), room = cards[0].clientWidth - 10;
+  cards[0].firstElementChild.style.fontSize = '';
+  const cs = getComputedStyle(cards[0].firstElementChild), base = parseFloat(cs.fontSize), room = cards[0].clientWidth - gap;
   if (!(room > 0)) return;
   pen.font = `400 ${base}px ${cs.fontFamily}`;
   cards.forEach(c => { const s = c.firstElementChild, t = s.textContent, w = pen.measureText(t).width + t.length * base * .01; s.style.fontSize = w > room ? Math.max(10, Math.floor(base * room / w * 10) / 10) + 'px' : ''; });
@@ -44,13 +45,19 @@ mp.glide = (board, change, how) => {
   if (F()) F().glide(before, cards(), c => c.dataset.w, how);
 };
 
-// A player's mark: their first letter in their own colour
-mp.face = (seat, name, big) => el('i', {class: `mp-face mp-c-${seat}${big ? ' mp-face-big' : ''}`}, (String(name || '').trim()[0] || '?').toUpperCase());
+// A player's mark: their first letter in their own colour. Two players whose names start the same get a second letter, the first one that differs.
+const letters = n => Array.from(String(n || '').trim().toUpperCase());
+function mark(seat, name) {
+  const n = letters(name), m = mp.current && mp.current(), twins = m ? Object.keys(m.seats).filter(s => s !== seat).map(s => letters(m.seats[s].name)).filter(t => t[0] === n[0]) : [];
+  const i = twins.length ? n.findIndex((c, k) => k && c !== ' ' && twins.every(t => t[k] !== c)) : -1;
+  return n.length ? n[0] + (i > 0 ? n[i].toLowerCase() : '') : '?';
+}
+mp.face = (seat, name, big) => { const x = mark(seat, name); return el('i', {class: `mp-face mp-c-${seat}${big ? ' mp-face-big' : ''}${x.length > 1 ? ' mp-face-two' : ''}`}, x); };
 
 /* Getting everybody in: the code to join with, who is here, and a button to start.
    o.min, o.max   how many can play
    o.bots         names for computer players, if the game can use them
-   o.auto         starts by itself as soon as enough people are here
+   o.auto         starts by itself as soon as enough people are here, all of them on the page
    o.start(seats) called on the device of whoever presses Start */
 mp.lobby = (host, m, ctx, o) => {
   const list = el('ul', {class: 'mp-people'}), row = el('div', {class: 'mp-row'}), note = el('p', {class: 'mp-small', role: 'status', 'aria-live': 'polite'});
@@ -66,9 +73,11 @@ mp.lobby = (host, m, ctx, o) => {
       lead && m.seats[s].bot ? el('button', {class: 'mp-link', type: 'button', onclick: () => m.drop(s)}, 'Remove') : null)));
     const boss = people.filter(s => s === m.me || m.here(s))[0];
     if (o.auto) {
-      note.textContent = n < o.min ? 'It starts as soon as they’re in.' : '';
+      // Whoever sent the link is often still in the app they sent it with when the other one gets here, so it waits for both
+      const away = () => people.filter(s => s !== m.me && !m.here(s));
+      note.textContent = n < o.min ? 'It starts as soon as they’re in.' : away().length ? `${mp.list(away().map(s => m.seats[s].name))} ${away().length > 1 ? 'aren’t' : 'isn’t'} on the page right now. It starts as soon as they’re back.` : '';
       note.hidden = !note.textContent;
-      if (lead && n >= o.min && !off) { off = true; setTimeout(() => { if (host.isConnected) o.start(seats); }, 600); }
+      if (lead && n >= o.min && !away().length && !off) { off = true; const go = () => { if (!list.isConnected || m.gone) return; if (!away().length) o.start(seats); setTimeout(go, 5000); }; setTimeout(go, 600); }
       return;
     }
     note.textContent = n < o.min ? `You need at least ${o.min}${o.bots ? '. Computer players can fill in' : ''}.` : lead ? '' : `${m.seats[boss] ? m.seats[boss].name : 'The host'} can start it.`;
