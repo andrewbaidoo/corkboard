@@ -363,3 +363,14 @@ main .mp-small a{color:inherit;font-weight:600;text-underline-offset:3px}
 .mp-bubble{position:relative;display:flex;align-items:center;gap:10px;margin:0!important;padding:9px 18px 9px 11px;border-radius:26px 5px 26px 26px;background:var(--solid);color:var(--solid-fg);transform-origin:100% 0;box-shadow:0 0 0 3px var(--bg)}
 .mp-bubble b{font:400 34px/1 var(--big)}
 @media (prefers-reduced-motion:no-preference){.mp-bubble{animation:mp-pop .42s cubic-bezier(.3,1.7,.5,1),mp-gone .3s 2.9s forwards}@keyframes mp-pop{from{transform:scale(.3) rotate(9deg);opacity:0}}@keyframes mp-gone{to{opacity:0;transform:translateY(-8px)}}}
+/* Telling you it's your turn */
+.mp-tellrow{margin:16px 0 0}
+.mp-tell form,.mp-tell section{display:grid;gap:8px}
+.mp-tell section:not(:empty){margin:0 0 18px}
+.mp-tell section p{margin:0}
+.mp-tell label{font-weight:600}
+.mp-tell input{flex:1 1 200px;min-width:0;height:48px;padding:0 14px;border:2px solid #fff;border-radius:var(--r);background:#000;color:#fff;font-size:18px;font-weight:600}
+.mp-tell input::placeholder{color:#b5b5b5;font-weight:500}
+.mp-tell .mp-link{min-height:0;margin:-8px 0;padding:8px 0;line-height:inherit}
+.mp-tell .mp-callout{margin:0 0 14px}
+.mp-tell .mp-callout:empty{display:none}

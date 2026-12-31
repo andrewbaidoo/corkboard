@@ -78,7 +78,7 @@ function page(main, rest, shell) {
     st.spot.append(board, el('ul', {class: 'mp-key'}, x.groups.map((g, i) => el('li', {class: `rh-l${i + 1}`}, g.name))));
     let sure = false;
     const down = btn('Take it down', async () => { if (!sure) { sure = true; down.textContent = 'Take it down for good?'; setTimeout(() => { sure = false; down.textContent = 'Take it down'; }, 4000); return; } try { await traps.drop(code); mp.forget(code); location.hash = ID; } catch (e) { down.textContent = 'That didn’t work'; } });
-    st.after.append(sum, inv, who, el('div', {class: 'mp-row'}, el('a', {class: 'btn', href: `#${ID}-new`}, 'Set another one'), down));
+    st.after.append(sum, inv, mp.bell('somebody tries it'), who, el('div', {class: 'mp-row'}, el('a', {class: 'btn', href: `#${ID}-new`}, 'Set another one'), down));
     const home = w => x.groups.findIndex(g => g.words.includes(w));
     let was = '';
     function draw() {

@@ -38,8 +38,9 @@ It is a static site: plain HTML, CSS and JavaScript with no build step, so any s
 | `.github/workflows/keep-awake.yml` | A daily read of both leaderboards, so the free Supabase database never pauses for lack of activity. A failed read means the database is down, and GitHub emails the owner. Each run also switches the job back on, so GitHub never turns it off after 60 quiet days. |
 | `site/vendor/` | The Supabase client library (MIT licence), loaded only when a page needs it, and a small build of Motion (MIT licence) with only its animate, spring and stagger. |
 | `fonts/` | Special Gothic and Special Gothic Condensed One, served from the site itself so visitors never contact Google Fonts. `fonts.css` declares them; the licence sits beside the files. |
+| `mp/bell.js`, `sw.js`, `badge.png` | Telling a player that it's their turn when they aren't on the page. See "Telling people it's their turn" below. |
 | `privacy.html` | What the site keeps about players, who handles it, and how to download or delete it. |
-| `supabase/` | The database: `schema.sql`, tests that run it on a local Postgres, and the sign-in email templates in `emails/`. |
+| `supabase/` | The database: `schema.sql`, tests that run it on a local Postgres, the sign-in email templates in `emails/`, and the program that sends messages in `functions/notify/`. |
 | `tools/` | Puzzle checks: `python3 tools/knot_check.py games/knot.js` confirms every Knot has exactly one solution; `python3 tools/red_herring_check.py games/red-herring.js` checks Hoodwink's wordplay groups; `python3 tools/thread_check.py games/thread-the-needle.js` confirms every thread runs only one way and no wrong turn runs too deep; `python3 tools/running_stitch_check.py games/running-stitch.js` confirms every Running Stitch puzzle splits only one way. `tools/make_emails.py` writes the email templates. `python3 tools/make_names.py index.html` draws the games' names into the home page (it needs fonttools, brotli and uharfbuzz); every other page copies them from there. |
 | `favicon.svg`, `apple-touch-icon.png`, `icon-*.png`, `manifest.webmanifest` | Browser tab and home-screen icons, and the details that let visitors add Corkboard to their home screen as an app. |
 | `social.png` | Preview image shown when the link is shared. |
@@ -71,6 +72,18 @@ and a seat that changed in the last 25 seconds counts as somebody being here.
 
 Two players can press the same button at the same moment. Anything only one of them should do, such as dealing the next
 board, goes through `once()` in `mp/wire.js`, which lets the first one do it.
+
+### Telling people it's their turn
+
+A player can ask to be told when a friend has moved and they aren't on the page (`mp/bell.js`): by a notification on that device,
+by email, or both. The database writes such messages down as part of the move itself (`private.tell` in `supabase/schema.sql`), only
+for people who asked, and drops them again if they look at the game first. It then calls `supabase/functions/notify` through pg_net,
+at once or from a pg_cron job that runs every minute, and that program asks the database what's due and sends it. `sw.js` shows a
+notification and opens the game when it's pressed.
+
+To set it up: run `supabase/schema.sql`, add `supabase/functions/notify/index.ts` as an Edge Function called `notify` with "Verify JWT"
+turned off, and call it once so that it makes its key. For emails it needs a sending key from resend.com in the secret
+`RESEND_API_KEY`. Without one, the page doesn't offer emails.
 
 Players get a guest account when they start or join a match, as with the dailies. A match is deleted 30 days after its
 last move. Nothing here counts towards the leaderboards, apart from the dailies played in Beat My Daily. Those are the

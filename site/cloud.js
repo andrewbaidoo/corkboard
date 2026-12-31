@@ -192,9 +192,13 @@ async function google(next) {
   }
 }
 
+function noBell() { try { const b = JSON.parse(localStorage.getItem('mp-bell')); localStorage.removeItem('mp-bell'); return b && b.token; } catch (e) { return ''; } }
 async function signOut() {
   await load();
   await flush();
+  // This browser's notifications (mp/bell.js) were for the player who is leaving
+  const bell = noBell();
+  if (bell) await call('drop_device', {p_token: bell}).catch(() => {});
   await client.auth.signOut({scope: 'local'});
   setUser(null);
   emit();
@@ -202,6 +206,7 @@ async function signOut() {
 
 async function deleteAccount() {
   await rpc('delete_my_account');
+  noBell();
   await client.auth.signOut({scope: 'local'}).catch(() => {});
   setUser(null);
   emit();

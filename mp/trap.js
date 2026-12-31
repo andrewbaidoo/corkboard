@@ -105,7 +105,7 @@ function mount(root, m, ctx) {
   let tableKey = '';
   function table() {
     const a = el('section', {class: 'mp-side'}), b = el('section', {class: 'mp-side'}), top = el('div', {class: 'mp-news'});
-    body.append(top, el('div', {class: 'mp-sides'}, a, b));
+    mp.add(body, top, el('div', {class: 'mp-sides'}, a, b), m.local ? null : mp.bell('it’s my turn', 'it’s your turn'));
     const draw = () => {
       const o = other(), y = mine(), t = theirs(), s1 = score(y, t), s2 = score(t, y), l = o && m.live[o.id] || {};
       const key = JSON.stringify([o && o.name, y.set, y.plan, y.st, y.t0, y.guesses.length, t.set, t.plan, t.st, t.t0, t.guesses.length, o && m.here(o.id), at, m.head.round, m.trouble]);

@@ -160,6 +160,7 @@ function friends(root, m, ctx) {
         wasInv = others.length;
         inv.replaceChildren();
         if (seats().length < 8) mp.add(inv, el('h2', {class: 'mp-sub'}, others.length ? 'Anybody else?' : 'Get your friends in'), ctx.invite(others.length > 0));
+        inv.append(mp.bell('a friend has played'));
       }
     };
     part();

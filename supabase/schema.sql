@@ -819,6 +819,9 @@ begin
   if coalesce(jsonb_typeof(p_do), '') <> 'array' or jsonb_array_length(p_do) > 40 then
     raise exception 'That isn’t a move';
   end if;
+  if inside then
+    perform private.saw(p_code, uid);
+  end if;
   if jsonb_array_length(p_do) = 0 then
     return private.match_news(p_code, coalesce(p_since, 0), uid);
   end if;
@@ -841,6 +844,7 @@ begin
           on conflict (code, part) do update set user_id = excluded.user_id, data = excluded.data, v = excluded.v;
         inside := true;
         changed := true;
+        perform private.tell_joined(m, uid, d ->> 'name');
       end if;
       did := did || jsonb_build_array(spot);
       continue;
@@ -868,6 +872,9 @@ begin
         insert into private.match_parts as q (code, part, user_id, data, v)
           values (p_code, 'seat/' || id, p.user_id, case when k = 'seat' then private.match_seat(d) end, m.v + 1)
           on conflict (code, part) do update set data = excluded.data, v = excluded.v, user_id = case when k = 'leave' then null else excluded.user_id end;
+        if k = 'seat' and m.game = 'trap' and p.user_id = uid then
+          perform private.tell_trap(p_code, id, p.data, d, uid);
+        end if;
       end if;
     elsif k = 'claim' and id ~ '^[a-z0-9-]{1,20}$' and coalesce(jsonb_typeof(d), '') = 'object' and length(d::text) <= 500 then
       if (select count(*) from private.match_parts q where q.code = p_code and q.part like 'claim/%') < 600 then
@@ -883,6 +890,7 @@ begin
   if changed then
     update private.matches set head = m.head, v = m.v + 1, head_v = case when head_changed then m.v + 1 else head_v end, touched = private.clock()
       where code = p_code;
+    perform private.ring();
   end if;
   return private.match_news(p_code, coalesce(p_since, 0), uid) || jsonb_build_object('did', did);
 end $$;
@@ -1006,6 +1014,8 @@ create or replace function public.see_trap(p_code text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   update private.traps set touched = private.clock() where code = p_code and touched < private.clock() - interval '1 day';
+  update private.traps t set seen = private.clock()
+    where t.code = p_code and t.user_id = auth.uid() and (t.seen is null or t.seen < private.clock() - interval '20 seconds') and private.wants(t.user_id);
   return private.trap_for(p_code, auth.uid());
 end $$;
 
@@ -1055,6 +1065,10 @@ begin
       insert into private.trap_tries (code, user_id, name, won, mistakes, bit, wrong, at)
         values (p_code, uid, n, miss < 4, miss, (t.board ->> 'bait')::int = any (bad), array(select distinct w from unnest(bad) w order by w), private.clock())
         on conflict (code, user_id) do nothing;
+      if found then
+        perform private.tell_tried(t, miss = 4, coalesce(n, 'Somebody'));
+        perform private.ring();
+      end if;
     end if;
     update private.traps set touched = private.clock() where code = p_code;
   end if;
@@ -1085,6 +1099,444 @@ begin
             order by x.touched desc limit 12) m), '[]'::jsonb),
     'traps', coalesce((select jsonb_agg((private.trap_for(t.code, uid) - 'board' - 'caught' - 'people') || jsonb_build_object('touched', t.touched) order by t.made desc)
       from (select * from private.traps x where x.user_id = uid order by x.made desc limit 12) t), '[]'::jsonb));
+end $$;
+
+-- Telling people it's their turn -----------------------------------------------------------
+-- Somebody who asks for it gets a message when a friend has done something they're waiting for and they aren't on the page: on their
+-- devices, by email, or both. private.tell writes the message down, and private.ring calls the program that sends it
+-- (supabase/functions/notify), which asks for whatever is due with take_messages. Nothing is written down for anybody who hasn't asked.
+create table if not exists private.devices (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  kind text not null check (kind in ('web', 'ios', 'android')),
+  token text not null check (length(token) between 20 and 1000),   -- where to send it. A browser's is an address its maker gave it
+  keys jsonb,          -- for a browser: what to lock the message with, so that only that browser can read it
+  made timestamptz not null,
+  unique (kind, token)
+);
+create index if not exists devices_user on private.devices (user_id);
+alter table private.devices enable row level security;
+
+create table if not exists private.mailboxes (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  email text not null,
+  ok boolean not null,          -- they pressed the link we sent there, or it's the one they sign in with
+  key uuid not null default gen_random_uuid(),   -- in the links of our emails, to say yes to them or to stop them
+  asked timestamptz not null
+);
+create index if not exists mailboxes_key on private.mailboxes (key);
+alter table private.mailboxes enable row level security;
+
+create table if not exists private.messages (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,   -- who it's for
+  code text not null,           -- the game it's about, by its two words
+  game text not null,           -- and which of the games that is
+  kind text not null check (kind in ('joined', 'trap', 'won', 'lost', 'daily', 'tried', 'confirm')),
+  key text not null,            -- so that nobody is told the same thing twice
+  who text not null,            -- what the friend is called in that game
+  more jsonb not null default '{}'::jsonb,
+  made timestamptz not null,
+  push_at timestamptz,          -- when it goes to their devices, and when to their email. Empty if it doesn't, or once it has
+  mail_at timestamptz,
+  mailed timestamptz,
+  unique (user_id, code, kind, key)
+);
+create index if not exists messages_due on private.messages (least(push_at, mail_at)) where push_at is not null or mail_at is not null;
+create index if not exists messages_made on private.messages (made);
+alter table private.messages enable row level security;
+
+-- The link in an email may open in another browser than the one they play in. It carries a pass, which can bring the seat over.
+create table if not exists private.passes (
+  key uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  code text not null,
+  made timestamptz not null,
+  unique (user_id, code)
+);
+alter table private.passes enable row level security;
+
+-- What proves to the browsers' makers that a message comes from Corkboard. The sending program makes it the first time it runs.
+create table if not exists private.push_key (
+  id boolean primary key default true check (id),
+  public text not null,
+  secret jsonb not null
+);
+alter table private.push_key enable row level security;
+
+-- When a player last looked at a game. Only kept for people who want messages, so they aren't told what they've already seen.
+alter table private.match_parts add column if not exists seen timestamptz;
+alter table private.traps add column if not exists seen timestamptz;
+
+alter table private.settings add column if not exists notify_url text not null default 'https://jeyvkqwwvushwuhtwcqo.supabase.co/functions/v1/notify';
+alter table private.settings add column if not exists mail_on boolean not null default false;   -- the sending program says whether it can send emails
+alter table private.settings add column if not exists mails_a_day int not null default 70;      -- the service that sends them takes 100 a day, sign-in links included
+
+create or replace function private.wants(p_uid uuid) returns boolean
+language sql stable set search_path = '' as $$
+  select exists (select 1 from private.devices d where d.user_id = p_uid) or exists (select 1 from private.mailboxes b where b.user_id = p_uid and b.ok)
+$$;
+
+create or replace function private.saw(p_code text, p_uid uuid) returns void
+language sql volatile set search_path = '' as $$
+  update private.match_parts q set seen = private.clock()
+    where q.code = p_code and q.user_id = p_uid and q.data is not null and (q.seen is null or q.seen < private.clock() - interval '20 seconds') and private.wants(p_uid)
+$$;
+
+-- Write down a message for somebody, if they want messages.
+create or replace function private.tell(p_uid uuid, p_code text, p_game text, p_kind text, p_key text, p_who text, p_more jsonb default '{}'::jsonb) returns void
+language plpgsql volatile set search_path = '' as $$
+declare
+  t timestamptz := private.clock();
+  device boolean := exists (select 1 from private.devices d where d.user_id = p_uid);
+  box boolean := exists (select 1 from private.mailboxes b where b.user_id = p_uid and b.ok);
+  last timestamptz;
+begin
+  if not device and not box or (select count(*) from private.messages x where x.user_id = p_uid and x.made > t - interval '1 day') >= 40 then
+    return;
+  end if;
+  last := greatest((select max(q.seen) from private.match_parts q where q.code = p_code and q.user_id = p_uid),
+                   (select a.seen from private.traps a where a.code = p_code and a.user_id = p_uid));
+  insert into private.messages (user_id, code, game, kind, key, who, more, made, push_at, mail_at)
+    values (p_uid, p_code, p_game, p_kind, p_key, p_who, p_more, t,
+      -- Somebody who was on the page a moment ago may still be there. If they are, they look again within the next 45 seconds.
+      case when device then t + case when last > t - interval '75 seconds' then interval '45 seconds' else interval '0' end end,
+      -- An email can wait a little longer: they may be on their way back, or have seen it on a device
+      case when box then t + case when p_kind = 'joined' then interval '1 minute' when device then interval '10 minutes' else interval '3 minutes' end end)
+    on conflict (user_id, code, kind, key) do nothing;
+end $$;
+
+-- Somebody has sat down in a game, and whoever began it isn't there.
+create or replace function private.tell_joined(m private.matches, p_uid uuid, p_name text) returns void
+language plpgsql volatile set search_path = '' as $$
+declare
+  host private.match_parts;
+begin
+  if m.made_by is null or m.made_by = p_uid or not private.wants(m.made_by) then
+    return;
+  end if;
+  select * into host from private.match_parts q where q.code = m.code and q.user_id = m.made_by and q.data is not null order by q.part limit 1;
+  -- With a trap already set for them, whoever joins has something to do. The host hears how it went.
+  if host.code is null or (m.game = 'trap' and coalesce(host.data -> 'rounds' -> 0 ->> 'set', '0') <> '0') then
+    return;
+  end if;
+  perform private.tell(m.made_by, m.code, m.game, 'joined', p_uid::text, private.match_name(p_name));
+end $$;
+
+-- Set the Trap: a player has set theirs, or finished the other one's.
+create or replace function private.tell_trap(p_code text, p_seat text, p_was jsonb, p_now jsonb, p_uid uuid) returns void
+language plpgsql volatile set search_path = '' as $$
+declare
+  other uuid;
+  a jsonb;
+  b jsonb;
+  who text := private.match_name(p_now ->> 'name');
+begin
+  select q.user_id into other from private.match_parts q where q.code = p_code and q.part = case p_seat when 'a' then 'seat/b' else 'seat/a' end and q.data is not null;
+  if other is null or other = p_uid or coalesce(jsonb_typeof(p_now -> 'rounds'), '') <> 'array' or not private.wants(other) then
+    return;
+  end if;
+  for n in 0 .. least(jsonb_array_length(p_now -> 'rounds'), 60) - 1 loop
+    a := p_was -> 'rounds' -> n;
+    b := p_now -> 'rounds' -> n;
+    if coalesce(b ->> 'set', '0') <> '0' and coalesce(a ->> 'set', '0') = '0' then
+      perform private.tell(other, p_code, 'trap', 'trap', n::text, who, jsonb_build_object('round', n));
+    end if;
+    if b ->> 'st' in ('won', 'lost') and coalesce(a ->> 'st', '') = '' then
+      perform private.tell(other, p_code, 'trap', b ->> 'st', n::text, who, jsonb_build_object('miss',
+        (select least(count(*), 4) from jsonb_array_elements(case when jsonb_typeof(b -> 'guesses') = 'array' then b -> 'guesses' else '[]'::jsonb end) g where g ->> 'ok' = 'false')));
+    end if;
+  end loop;
+end $$;
+
+-- Tourist Trap: whoever set it hears about the first person, and after that at most four times a day.
+create or replace function private.tell_tried(t private.traps, p_lost boolean, p_who text) returns void
+language plpgsql volatile set search_path = '' as $$
+declare
+  n int := (select count(*) from private.trap_tries x where x.code = t.code);
+begin
+  perform private.tell(t.user_id, t.code, 'tourist-trap', 'tried', case when n = 1 then 'first' else 'part ' || floor(extract(epoch from private.clock()) / 21600)::text end, p_who,
+                       jsonb_build_object('n', n, 'lost', p_lost));
+end $$;
+
+-- Beat My Daily: somebody has finished a daily, on whichever page they played it. The others hear once a day, unless they've played that one.
+create or replace function private.tell_daily() returns trigger
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  r record;
+begin
+  if new.day >= private.first_open_day() then
+    for r in select q.user_id, m.code, me.data ->> 'name' as who
+             from private.match_parts me join private.matches m on m.code = me.code and m.game = 'beat-my-daily'
+               join private.match_parts q on q.code = m.code and q.part like 'seat/%' and q.data is not null and q.user_id <> new.user_id
+             where me.user_id = new.user_id and me.part like 'seat/%' and me.data is not null
+               and not exists (select 1 from public.plays x where x.user_id = q.user_id and x.game = new.game and x.day = new.day and x.status <> 'play') loop
+      perform private.tell(r.user_id, r.code, 'beat-my-daily', 'daily', new.day::text, private.match_name(r.who), jsonb_build_object('puzzle', new.game));
+    end loop;
+    perform private.ring();
+  end if;
+  return null;
+exception when others then
+  return null;   -- whatever goes wrong here, the guess counts
+end $$;
+drop trigger if exists tell_daily on public.plays;
+create trigger tell_daily after update on public.plays for each row when (old.status = 'play' and new.status <> 'play') execute function private.tell_daily();
+
+-- Is it still news? They may have looked at the game since, played that puzzle themselves, or left.
+create or replace function private.is_news(m private.messages) returns boolean
+language sql stable set search_path = '' as $$
+  select case
+    when m.kind = 'confirm' then true
+    when m.game = 'tourist-trap' then exists (select 1 from private.traps t where t.code = m.code and t.user_id = m.user_id and (t.seen is null or t.seen <= m.made))
+    else exists (select 1 from private.match_parts q where q.code = m.code and q.user_id = m.user_id and q.data is not null)
+      and not exists (select 1 from private.match_parts q where q.code = m.code and q.user_id = m.user_id and q.seen > m.made)
+      and not (m.kind = 'daily' and exists (select 1 from public.plays x where x.user_id = m.user_id and x.game = m.more ->> 'puzzle' and x.day::text = m.key and x.status <> 'play'))
+  end
+$$;
+
+-- Call the sending program if anything is due. Whatever goes wrong here never gets in the way of a move.
+create or replace function private.ring() returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if exists (select 1 from private.messages x where least(x.push_at, x.mail_at) <= private.clock()) then
+    perform net.http_post(url := (select notify_url from private.settings), body := '{}'::jsonb, headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
+  end if;
+exception when others then
+  null;
+end $$;
+
+-- Once a minute, for the messages that had to wait. It also clears away what nobody needs any more.
+create or replace function private.every_minute() returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform private.ring();
+  if extract(minute from private.clock()) = 17 then
+    delete from private.messages where made < private.clock() - interval '3 days';
+    delete from private.passes where made < private.clock() - interval '40 days';
+    delete from private.mailboxes where not ok and asked < private.clock() - interval '7 days';
+    delete from cron.job_run_details where end_time < now() - interval '1 day';
+  end if;
+exception when others then
+  null;
+end $$;
+
+-- For the sending program only: everything that's due, with where to send it. Each message is handed out once.
+create or replace function public.take_messages(p_mail boolean default false) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  t timestamptz := private.clock();
+  m private.messages;
+  b private.mailboxes;
+  push boolean;
+  mail boolean;
+  pass uuid;
+  out jsonb := '[]'::jsonb;
+begin
+  update private.settings set mail_on = p_mail where mail_on is distinct from p_mail;
+  for m in select * from private.messages x where least(x.push_at, x.mail_at) <= t order by x.id limit 200 for update skip locked loop
+    push := coalesce(m.push_at <= t, false);
+    mail := coalesce(m.mail_at <= t, false);
+    if not private.is_news(m) then
+      update private.messages set push_at = null, mail_at = null where id = m.id;
+      continue;
+    end if;
+    b := null;
+    pass := null;
+    if mail and p_mail and (select count(*) from private.messages x where x.mailed > t - interval '1 day') < (select mails_a_day from private.settings)
+       and (m.kind = 'confirm' or (select count(*) from private.messages x where x.user_id = m.user_id and x.mailed > t - interval '1 day') < 8) then
+      select * into b from private.mailboxes q where q.user_id = m.user_id and (q.ok or m.kind = 'confirm');
+    end if;
+    if b.user_id is not null and m.kind <> 'confirm' then
+      insert into private.passes as q (user_id, code, made) values (m.user_id, m.code, t) on conflict (user_id, code) do update set made = excluded.made returning q.key into pass;
+    end if;
+    update private.messages set push_at = case when push then null else push_at end, mail_at = case when mail then null else mail_at end,
+                                mailed = case when b.user_id is not null then t else mailed end where id = m.id;
+    out := out || jsonb_build_object('id', m.id, 'kind', m.kind, 'game', m.game, 'code', m.code, 'who', m.who, 'more', m.more,
+      'devices', case when push then coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'kind', d.kind, 'token', d.token, 'keys', d.keys)) from private.devices d where d.user_id = m.user_id), '[]'::jsonb) else '[]'::jsonb end,
+      'email', case when b.user_id is not null then jsonb_build_object('to', b.email, 'key', b.key, 'pass', pass) end);
+  end loop;
+  return out;
+end $$;
+
+-- For the sending program only: devices that don't exist any more.
+create or replace function public.drop_devices(p_ids bigint[]) returns void
+language sql volatile security definer set search_path = '' as $$ delete from private.devices where id = any (p_ids) $$;
+
+-- For the sending program only: its key, after keeping the one it just made if there wasn't one yet.
+create or replace function public.push_keys(p_new jsonb default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if p_new is not null then
+    insert into private.push_key (public, secret) values (p_new ->> 'public', p_new -> 'secret') on conflict (id) do nothing;
+  end if;
+  return (select jsonb_build_object('public', k.public, 'secret', k.secret) from private.push_key k);
+end $$;
+
+-- What a player has asked for. p_token is this device's own, if it has one.
+create or replace function public.my_messages(p_token text default null) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'key', (select k.public from private.push_key k),
+    'mail', (select mail_on from private.settings),
+    'device', exists (select 1 from private.devices d where d.user_id = auth.uid() and d.token = p_token),
+    'email', (select jsonb_build_object('to', b.email, 'ok', b.ok) from private.mailboxes b where b.user_id = auth.uid()))
+$$;
+
+create or replace function private.good_device(p_kind text, p_token text, p_keys jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(case p_kind
+    -- only the services that browsers use, because the sending program calls whatever address is in here
+    when 'web' then p_token ~ '^https://([a-z0-9-]+\.)*(googleapis\.com|google\.com|mozilla\.com|apple\.com|windows\.com)/[!-~]+$' and length(p_token) <= 1000
+      and p_keys ->> 'p256dh' ~ '^[A-Za-z0-9_-]{86,88}=?$' and p_keys ->> 'auth' ~ '^[A-Za-z0-9_-]{22}={0,2}$'
+    when 'ios' then p_token ~ '^[A-Za-z0-9:_-]+$' and length(p_token) between 20 and 500
+    when 'android' then p_token ~ '^[A-Za-z0-9:_-]+$' and length(p_token) between 20 and 500
+  end, false)
+$$;
+
+-- Send this player's messages to this device from now on.
+create or replace function public.add_device(p_kind text, p_token text, p_keys jsonb default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+begin
+  perform private.match_count(uid);
+  if not private.good_device(p_kind, p_token, p_keys) then
+    raise exception 'This browser gave an address we can’t send to';
+  end if;
+  insert into private.devices as d (user_id, kind, token, keys, made) values (uid, p_kind, p_token, case when p_kind = 'web' then jsonb_build_object('p256dh', p_keys ->> 'p256dh', 'auth', p_keys ->> 'auth') end, private.clock())
+    on conflict (kind, token) do update set user_id = excluded.user_id, keys = excluded.keys, made = excluded.made;
+  delete from private.devices d where d.user_id = uid and d.id not in (select x.id from private.devices x where x.user_id = uid order by x.made desc, x.id desc limit 8);
+  return public.my_messages(p_token);
+end $$;
+
+-- Forget when they last looked, once they don't want messages any more.
+create or replace function private.forget_seen(p_uid uuid) returns void
+language plpgsql volatile set search_path = '' as $$
+begin
+  if not private.wants(p_uid) then
+    update private.match_parts set seen = null where user_id = p_uid and seen is not null;
+    update private.traps set seen = null where user_id = p_uid and seen is not null;
+    delete from private.messages where user_id = p_uid and kind <> 'confirm';
+    delete from private.passes where user_id = p_uid;
+  end if;
+end $$;
+
+create or replace function public.drop_device(p_token text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  delete from private.devices where user_id = auth.uid() and token = p_token;
+  perform private.forget_seen(auth.uid());
+  return public.my_messages(p_token);
+end $$;
+
+-- A browser that has been given a new address says so itself. Knowing the old one is what shows it's the same browser.
+create or replace function public.renew_device(p_old text, p_token text, p_keys jsonb) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not private.good_device('web', p_token, p_keys) or exists (select 1 from private.devices where kind = 'web' and token = p_token) then
+    return false;
+  end if;
+  update private.devices set token = p_token, keys = jsonb_build_object('p256dh', p_keys ->> 'p256dh', 'auth', p_keys ->> 'auth') where kind = 'web' and token = p_old;
+  return found;
+end $$;
+
+-- Send this player's messages to an email address, or stop when it's null. An address they don't sign in with has to say yes first.
+create or replace function public.set_email(p_email text default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  t timestamptz := private.clock();
+  n text := lower(btrim(p_email));
+  mark text := encode(sha256(convert_to(n, 'UTF8')), 'hex');   -- enough to count how often an address is asked, without keeping it
+  own boolean;
+  b private.mailboxes;
+begin
+  perform private.match_count(uid);
+  if p_email is null then
+    delete from private.mailboxes where user_id = uid;
+    perform private.forget_seen(uid);
+    return public.my_messages();
+  end if;
+  if n !~ '^[^@\s<>",;]+@[^@\s<>",;]+\.[^@\s<>",;.]{2,}$' or length(n) > 254 then
+    raise exception 'That doesn’t look like an email address';
+  end if;
+  if not (select mail_on from private.settings) then
+    raise exception 'We can’t send emails just now. Try again later.';
+  end if;
+  own := not coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) and lower(auth.jwt() ->> 'email') = n;
+  select * into b from private.mailboxes where user_id = uid;
+  if own or (b.email = n and b.ok) then
+    insert into private.mailboxes (user_id, email, ok, asked) values (uid, n, true, t) on conflict (user_id) do update set email = excluded.email, ok = true;
+    return public.my_messages();
+  end if;
+  -- Nobody can use this to pester somebody else
+  if (select count(*) from private.messages x where x.kind = 'confirm' and x.made > t - interval '1 day' and (x.user_id = uid or x.more ->> 'to' = mark)) >= 3
+     or (select count(*) from private.messages x where x.kind = 'confirm' and x.made > t - interval '1 day') >= 40 then
+    raise exception 'That’s a lot of emails for one day. Try again tomorrow.';
+  end if;
+  insert into private.mailboxes (user_id, email, ok, asked) values (uid, n, false, t)
+    on conflict (user_id) do update set email = excluded.email, ok = false, key = gen_random_uuid(), asked = excluded.asked returning * into b;
+  insert into private.messages (user_id, code, game, kind, key, who, more, made, mail_at) values (uid, '', '', 'confirm', b.key::text, '', jsonb_build_object('to', mark), t, t);
+  perform private.ring();
+  return public.my_messages();
+end $$;
+
+-- The links in our emails: yes, send me these, or no more. Whoever has the key got the email, in whichever browser this is.
+create or replace function public.answer_email(p_key uuid, p_yes boolean) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  b private.mailboxes;
+begin
+  if p_yes then
+    update private.mailboxes set ok = true where key = p_key returning * into b;
+  else
+    delete from private.mailboxes where key = p_key returning * into b;
+    if b.user_id is not null then
+      perform private.forget_seen(b.user_id);
+    end if;
+  end if;
+  return jsonb_build_object('found', b.user_id is not null, 'to', left(b.email, 1) || '…' || substr(b.email, strpos(b.email, '@')));
+end $$;
+
+-- Bring a seat, or a trap, over to this browser with the pass from an email. The messages about it come along.
+create or replace function public.use_pass(p_code text, p_key uuid) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  x private.passes;
+begin
+  if (private.match_count(uid)).misses >= 40 then
+    return false;
+  end if;
+  select * into x from private.passes where key = p_key and code = p_code and made > private.clock() - interval '40 days';
+  if not found then
+    update private.match_rate set misses = misses + 1 where user_id = uid;
+    return false;
+  end if;
+  if x.user_id = uid then
+    return true;
+  end if;
+  update private.match_parts set user_id = uid, seen = null where code = p_code and user_id = x.user_id and data is not null;
+  update private.traps set user_id = uid, seen = null where code = p_code and user_id = x.user_id;
+  update private.matches set made_by = uid where code = p_code and made_by = x.user_id;
+  insert into private.mailboxes (user_id, email, ok, asked) select uid, b.email, true, private.clock() from private.mailboxes b where b.user_id = x.user_id and b.ok on conflict (user_id) do nothing;
+  delete from private.messages where code = p_code and user_id = x.user_id;
+  delete from private.passes where key = p_key or (user_id = uid and code = p_code);
+  insert into private.passes (key, user_id, code, made) values (p_key, uid, p_code, x.made);   -- the same link goes on working here
+  return true;
+end $$;
+
+-- Supabase's own tools: pg_net makes the call to the sending program, and pg_cron looks once a minute. A test database has neither.
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_net') then
+    create extension if not exists pg_net;
+  end if;
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+  end if;
+  if to_regnamespace('cron') is not null then
+    perform cron.schedule('corkboard-messages', '* * * * *', 'select private.every_minute()');
+  end if;
 end $$;
 
 -- Accounts ---------------------------------------------------------------------------------
@@ -1147,7 +1599,11 @@ language sql stable security definer set search_path = '' as $$
     'games_with_friends', coalesce((select jsonb_agg(jsonb_build_object('code', q.code, 'game', m.head ->> 'game', 'last_move', m.touched, 'you', q.data) order by m.touched, q.code, q.part)
       from private.match_parts q join private.matches m on m.code = q.code where q.user_id = auth.uid() and q.data is not null), '[]'::jsonb),
     'traps_set', coalesce((select jsonb_agg(to_jsonb(t) - 'user_id' order by t.made) from private.traps t where t.user_id = auth.uid()), '[]'::jsonb),
-    'traps_tried', coalesce((select jsonb_agg(to_jsonb(x) - 'user_id' order by x.at) from private.trap_tries x where x.user_id = auth.uid()), '[]'::jsonb))
+    'traps_tried', coalesce((select jsonb_agg(to_jsonb(x) - 'user_id' order by x.at) from private.trap_tries x where x.user_id = auth.uid()), '[]'::jsonb),
+    'messages', jsonb_build_object(
+      'email', (select jsonb_build_object('address', b.email, 'confirmed', b.ok) from private.mailboxes b where b.user_id = auth.uid()),
+      'devices', coalesce((select jsonb_agg(jsonb_build_object('kind', d.kind, 'address', d.token, 'since', d.made) order by d.made) from private.devices d where d.user_id = auth.uid()), '[]'::jsonb),
+      'recent', coalesce((select jsonb_agg(to_jsonb(x) - 'user_id' - 'id' order by x.made) from private.messages x where x.user_id = auth.uid()), '[]'::jsonb)))
 $$;
 
 -- Delete the account and everything linked to it.
@@ -1436,12 +1892,18 @@ revoke all on function public.get_daily(text, date), public.daily_days(text), pu
                        public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account(),
                        public.hit(text, text, text, text), public.site_stats(int),
                        public.start_match(text, jsonb, jsonb), public.play_match(text, int, jsonb), public.match_dailies(text), public.my_games(),
-                       public.set_trap(text, text, jsonb), public.see_trap(text), public.try_trap(text, jsonb, text), public.drop_trap(text)
+                       public.set_trap(text, text, jsonb), public.see_trap(text), public.try_trap(text, jsonb, text), public.drop_trap(text),
+                       public.my_messages(text), public.add_device(text, text, jsonb), public.drop_device(text), public.renew_device(text, text, jsonb),
+                       public.set_email(text), public.answer_email(uuid, boolean), public.use_pass(text, uuid),
+                       public.take_messages(boolean), public.drop_devices(bigint[]), public.push_keys(jsonb)
   from public, anon, authenticated;
 grant execute on function public.leaderboard(text, date), public.leaderboard_all(text), public.leaderboard_week(text, date),
-                          public.hit(text, text, text, text), public.see_trap(text) to anon, authenticated;
+                          public.hit(text, text, text, text), public.see_trap(text), public.my_messages(text), public.renew_device(text, text, jsonb),
+                          public.answer_email(uuid, boolean) to anon, authenticated;
 grant execute on function public.get_daily(text, date), public.daily_days(text), public.submit_guess(text, date, text[]),
                           public.my_profile(), public.set_display_name(text), public.my_data(), public.my_stats(), public.delete_my_account(),
                           public.site_stats(int), public.start_match(text, jsonb, jsonb), public.play_match(text, int, jsonb), public.match_dailies(text),
-                          public.my_games(), public.set_trap(text, text, jsonb), public.try_trap(text, jsonb, text), public.drop_trap(text)
+                          public.my_games(), public.set_trap(text, text, jsonb), public.try_trap(text, jsonb, text), public.drop_trap(text),
+                          public.add_device(text, text, jsonb), public.drop_device(text), public.set_email(text), public.use_pass(text, uuid)
   to authenticated;
+grant execute on function public.take_messages(boolean), public.drop_devices(bigint[]), public.push_keys(jsonb), public.answer_email(uuid, boolean) to service_role;
