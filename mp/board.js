@@ -68,7 +68,7 @@ mp.lobby = (host, m, ctx, o) => {
   let was = '', off = false;
   function draw() {
     const seats = Object.keys(m.seats).sort(), people = seats.filter(s => !m.seats[s].bot), lead = people.filter(s => s === m.me || m.here(s))[0] === m.me, n = seats.length;
-    const away = () => people.filter(s => s !== m.me && !m.here(s)), ready = () => seats.filter(s => !away().includes(s)), gone = () => `${mp.list(away().map(s => m.seats[s].name))} ${away().length > 1 ? 'aren’t' : 'isn’t'} on the page right now`;
+    const away = () => people.filter(s => s !== m.me && !m.here(s)), ready = () => seats.filter(s => !away().includes(s)), gone = () => `${mp.list(away().map(s => m.seats[s].name))} ${away().length > 1 ? 'aren’t' : 'isn’t'} here right now`;
     const id = JSON.stringify([seats.map(s => [s, m.seats[s].name, m.here(s)]), lead]);
     if (id === was) return;
     was = id;

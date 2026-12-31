@@ -18,6 +18,7 @@ const solves = n => `${n} solved`;
 const mistakesLower = m => m ? mistakes(m) : 'no mistakes';
 const mondayOf = (day, shift) => shift(day, -((new Date(day + 'T12:00:00').getDay() + 6) % 7));
 const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+const here = () => (site.native ? site.native.here : 'in this browser');   // the app says 'on this phone'
 const signedIn = () => { const c = cloud(); return !!(c && c.state.user && !c.state.user.guest); };
 
 function frame(title, body, extra = '') {
@@ -65,7 +66,7 @@ const of = (status, game, day) => (status && status[game] ? status[game].find(x 
 pages.today = home => {
   const {today, number, pretty, untilTomorrow} = cloud().dates;
   const when = home.querySelector('[data-when]');
-  const tick = () => { if (when) when.textContent = `${pretty(today(), true)}. New puzzles in ${untilTomorrow()}.`; };
+  const tick = () => { if (when) when.textContent = `${site.native ? '' : pretty(today(), true) + '. '}New puzzles in ${untilTomorrow()}.`; };
   return follow(status => {
     const day = today(), live = dailyGames(day);
     home.querySelectorAll('.block').forEach(b => {
@@ -236,6 +237,7 @@ pages.account = {
     root.innerHTML = frame('Account', '<div data-ref="body"><p>Loading…</p></div>', ' pg-narrow');
     const body = root.querySelector('[data-ref="body"]');
     let alive = true, sent = null, flash = null, busy = false;
+    const inApp = !!site.native;   // the app signs you in with the code from the email, as the link would open in the browser
     function takeCallback() {   // just back from a sign-in link
       const cb = c.state.callback;
       if (!cb) return;
@@ -246,7 +248,7 @@ pages.account = {
     const signInForm = guest => `
       <form class="pg-form" data-form="email">
         <label for="acEmail">Email</label>
-        <div class="pg-row"><input id="acEmail" name="email" type="email" autocomplete="email" required placeholder="you@example.com"><button class="btn go" type="submit">${guest ? 'Add my email' : 'Email me a link'}</button></div>
+        <div class="pg-row"><input id="acEmail" name="email" type="email" autocomplete="email" required placeholder="you@example.com"><button class="btn go" type="submit">${guest ? 'Add my email' : inApp ? 'Email me a code' : 'Email me a link'}</button></div>
         <p class="pg-err" data-ref="err" role="alert" hidden></p>
       </form>
       ${c.CONFIG.google ? `<p class="pg-or">or</p><button class="btn pg-google" type="button" data-act="google">Continue with Google</button>` : ''}`;
@@ -261,22 +263,33 @@ pages.account = {
       const s = c.state, f = flash ? `<p class="pg-flash${flash.bad ? ' bad' : ''}" role="status">${esc(flash.text)}</p>` : '';
       if (!s.ready) { body.innerHTML = '<p>Loading…</p>'; return; }
       if (sent) {
-        body.innerHTML = `<div class="pg-block"><h2>Check your email</h2>
+        const code = label => `<form class="pg-form" data-form="code">
+            <label for="acCode">${label}</label>
+            <div class="pg-row pg-code"><input id="acCode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required placeholder="123456"><button class="btn${inApp ? ' go' : ''}" type="submit">${sent.kept ? 'Confirm' : 'Sign in'}</button></div>
+            <p class="pg-err" data-ref="err" role="alert" hidden></p>
+          </form>`;
+        body.innerHTML = `<div class="pg-block"><h2>Check your email</h2>${inApp ? `
+          <p>We sent a code to <b>${esc(sent.email)}</b>.${sent.kept ? ' Type it here and your guest results come with you.' : ''}</p>
+          ${code('Code')}
+          <p class="pg-small pg-after">It can take a minute to arrive, so check your spam folder too.</p>` : `
           <p>We sent a link to <b>${esc(sent.email)}</b>. Open it to ${sent.kept ? 'confirm your email. Your guest results come with you.' : 'sign in.'}</p>
           <p class="pg-small">It can take a minute to arrive, so check your spam folder too. The link only works once.</p>
+          ${code('Reading it on another device? Type the code from the email.')}`}
           <p><button class="pg-link" type="button" data-act="again">Use a different email</button></p></div>`;
+        const box = body.querySelector('#acCode');
+        if (inApp && box) box.focus();
         return;
       }
       if (!s.user) {
         body.innerHTML = `${f}<div class="pg-block"><h2>Sign in</h2>
-          <p>Sign in to keep your progress on all your devices and get your name on the leaderboards. We’ll email you a link, so there’s no password to remember.</p>
+          <p>Sign in to keep your progress on all your devices and get your name on the leaderboards. We’ll email you a ${inApp ? 'code' : 'link'}, so there’s no password to remember.</p>
           ${signInForm(false)}</div>
-          <p>You don’t need an account to play. Without one, you play the dailies as a guest and your progress stays in this browser. <a href="privacy.html">How we use your data</a></p>`;
+          <p>You don’t need an account to play. Without one, you play the dailies as a guest and your progress stays ${here()}. <a href="privacy.html">How we use your data</a></p>`;
         return;
       }
       if (s.user.guest) {
         body.innerHTML = `${f}<div class="pg-block"><h2>You’re playing as a guest</h2>
-          <p>Your daily results are only saved in this browser, and they don’t go on the leaderboard. Add your email and they’ll move to your account, so you can play on any device and see your name on the leaderboard.</p>
+          <p>Your daily results are only saved ${here()}, and they don’t go on the leaderboard. Add your email and they’ll move to your account, so you can play on any device and see your name on the leaderboard.</p>
           ${signInForm(true)}</div>
         <p class="pg-links"><button class="pg-link" type="button" data-act="data">Download guest data</button><button class="pg-link" type="button" data-act="delete">Delete guest data</button><a href="privacy.html">Privacy</a></p>
         ${confirmDialog(true)}`;
@@ -295,7 +308,7 @@ pages.account = {
         </div>
         <div class="pg-block" data-ref="stats"><h2>Your stats</h2><p class="pg-small">Loading…</p></div>
         <div class="pg-block"><h2>Delete account</h2>
-          <p>This removes your name, your daily results and your saved progress from Corkboard. Progress in this browser stays.</p>
+          <p>This removes your name, your daily results and your saved progress from Corkboard. Progress ${here()} stays.</p>
           <button class="btn" type="button" data-act="delete">Delete my account</button>
         </div>
         ${confirmDialog(false)}`;
@@ -351,6 +364,16 @@ pages.account = {
           try { const r = await c.sendLink(email, 'account'); sent = {email, kept: r.kept}; flash = null; draw(); }
           catch (x) { err(x.message); }
         });
+      } else if (form.dataset.form === 'code') {
+        await lock(btn, async () => {
+          try {
+            await c.useCode(sent.email, form.code.value.replace(/\s+/g, ''), sent.kept);
+            flash = {text: sent.kept ? 'You’re signed in, and your guest results came with you.' : 'You’re signed in.'};
+            sent = null;
+            if (!c.state.name) await c.profile().catch(() => {});
+            draw();
+          } catch (x) { err(x.message); }
+        });
       } else if (form.dataset.form === 'name') {
         await lock(btn, async () => {
           try { await c.setName(form.name.value); flash = {text: 'Name saved.'}; draw(); }
@@ -365,11 +388,12 @@ pages.account = {
       switch (a.dataset.act) {
         case 'again': sent = null; draw(); break;
         case 'google': await lock(a, async () => { try { await c.google('account'); } catch (x) { flash = {bad: true, text: x.message}; draw(); } }); break;
-        case 'out': await lock(a, async () => { await c.signOut(); flash = {text: 'Signed out. Your progress in this browser is still here.'}; draw(); }); break;
+        case 'out': await lock(a, async () => { await c.signOut(); flash = {text: `Signed out. Your progress ${here()} is still here.`}; draw(); }); break;
         case 'data':
           await lock(a, async () => {
             try {
               const data = await c.myData();
+              if (site.native) { await site.native.save('corkboard-my-data.json', JSON.stringify(data, null, 2)); return; }
               const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
               const link = Object.assign(document.createElement('a'), {href: url, download: 'corkboard-my-data.json'});
               document.body.appendChild(link);

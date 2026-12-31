@@ -93,7 +93,7 @@ function open() {
     const blocked = able && Notification.permission === 'denied', to = know.email;
     done.textContent = on() || to ? 'Done' : 'Not now';
     done.classList.toggle('go', on() || !!to);
-    dev.replaceChildren(...(!able ? [el('p', null, 'This browser can’t show notifications, but we can email you.')]
+    dev.replaceChildren(...(!able ? [el('p', null, window.Corkboard.native ? 'The app can’t show notifications yet, but we can email you.' : 'This browser can’t show notifications, but we can email you.')]
       : !know.key ? []
       : know.device ? [el('p', null, `This ${THIS} gets a notification. `, push('Turn it off', drop, 'mp-link'))]
       : blocked ? [el('p', null, 'Your browser is blocking notifications from Corkboard. You can allow them in its settings.')]

@@ -4,7 +4,8 @@
    for a moment in a game. Each part does nothing where it is switched off or the device can't do it.
    The switches live in the footer: sound and vibration are on until a visitor turns them off (vibration only where a phone can buzz).
    iPhones can't vibrate for a website at all; the one thing they allow is the tick of a native switch, so there
-   every card and button carries an invisible switch that the visitor's own tap flips (see Ticks below). */
+   every card and button carries an invisible switch that the visitor's own tap flips (see Ticks below).
+   In the iPhone app none of that is needed: the app brings site.native.buzz(kind, o), which has the phone do it. */
 (() => {
 'use strict';
 const site = window.Corkboard = window.Corkboard || {};
@@ -66,7 +67,9 @@ const BUZZ = {press: 7, pick: 10, unpick: 6, wrong: 80,
   roll: [10, 100, 10, 100, 10, 100, 10],
   stamp: [55, 90, 14, 60, 14, 60, 30],
   tally: o => [0, 200, ...Array.from({length: Math.min(8, o.n || 4) * 2 - 1}, (_, i) => i % 2 ? 62 : 8)]};   // waits for the rows to start
+const native = site.native && site.native.buzz;
 function buzz(kind, o = {}) {
+  if (native) { if (!document.hidden && pref('buzz')) native(kind, o); return; }
   const p = typeof BUZZ[kind] === 'function' ? BUZZ[kind](o) : BUZZ[kind];
   if (!vibrates() || document.hidden || !pref('buzz') || !p) return;
   try { navigator.vibrate(p); } catch (e) {}
@@ -78,8 +81,8 @@ function buzz(kind, o = {}) {
 // tap still reaches the button as usual. The switch's own click goes no further, so nothing happens twice.
 // One light tick per tap is all an iPhone gives a web page: no double tick for a solved group, no long one for a mistake.
 // iPads have no tick to give, and announce themselves as Macs, so they are left alone. Links don't get one either.
-const iphone = /iPhone|iPod/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
-const canBuzz = () => vibrates() || iphone;
+const iphone = !native && /iPhone|iPod/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
+const canBuzz = () => !!native || vibrates() || iphone;
 // Only type=button: a label inside a submit button would take over the tap, and the form would not send.
 const TICK = 'button[type=button]:is(.rh-card,.kn-card,.gk-card,.btn,.rh-btn,.kn-btn,.gk-btn,.rh-chip,.kn-chip,.gk-chip),.theme button[type=button]';
 function ticks() {

@@ -73,7 +73,7 @@ function make(def) {
       <button class="gk-x" data-act="close" type="button" aria-label="Close">${ICON('close', '×')}</button>
       <h2 id="gk-howT">How to play</h2>
       ${def.how}
-      <p class="gk-small">There are ${N} ${def.units}. Your progress is saved in this browser${site.cloud ? ', and in your account if you sign in' : ''}.</p>
+      <p class="gk-small">There are ${N} ${def.units}. Your progress is saved ${site.native ? site.native.here : 'in this browser'}${site.cloud ? ', and in your account if you sign in' : ''}.</p>
     </div>
   </dialog>
 
@@ -370,7 +370,7 @@ function make(def) {
       const rows = ctl.rows();
       ref('rows').innerHTML = rows.map(r => `<div>${ctl.cells(r).map(c => `<i class="${c}"></i>`).join('')}</div>`).join('');
       ref('rows').setAttribute('aria-label', def.rowsLabel);
-      act('copy').innerHTML = `Copy result`;
+      act('copy').textContent = site.native ? 'Share result' : 'Copy result';
       ref('copyBox').hidden = true;
       show(resD);
       if (fresh && won) {
@@ -380,6 +380,7 @@ function make(def) {
     }
     async function copy(btn) {
       const text = `${def.title}${daily ? `, daily No. ${daily.number}` : ` No. ${cur + 1}`}\n` + ctl.rows().map(r => ctl.cells(r).map(def.emoji).join('')).join('\n');
+      if (site.native) { site.native.share({text}); return; }
       const box = ref('copyBox');
       let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}

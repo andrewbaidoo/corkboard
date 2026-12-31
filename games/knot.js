@@ -112,7 +112,7 @@ const template = () => `
       </ul>
       <p>In this example, FIRE is a ___ball and an element, WATER is an element and a ___mark, and so on round the loop.</p>
       ${EXAMPLE}
-      <p class="kn-small">The colours just tell the groups apart. There are ${P.length} knots. Your progress is saved in this browser${window.Corkboard && window.Corkboard.cloud ? ', and in your account if you sign in' : ''}.</p>
+      <p class="kn-small">The colours just tell the groups apart. There are ${P.length} knots. Your progress is saved ${site.native ? site.native.here : 'in this browser'}${window.Corkboard && window.Corkboard.cloud ? ', and in your account if you sign in' : ''}.</p>
     </div>
   </dialog>
 
@@ -576,7 +576,7 @@ function mount(root, opts = {}) {
     }
     ref('ring').innerHTML = ringHTML();
     ref('rows').innerHTML = g.guesses.map(r => `<div>${rowCells(r).map(c => c === 'k' ? '<i class="kn-kt"></i>' : `<i class="kn-l${+c + 1}"></i>`).join('')}</div>`).join('');
-    act('copy').innerHTML = `Copy result`;
+    act('copy').textContent = site.native ? 'Share result' : 'Copy result';
     ref('copyBox').hidden = true;
     show(resD);
     if (fresh && won) {
@@ -639,6 +639,7 @@ function mount(root, opts = {}) {
   }
   async function copy(btn) {
     const text = `Knot${daily ? `, daily No. ${daily.number}` : ` No. ${cur + 1}`}\n` + g.guesses.map(r => rowCells(r).map(c => c === 'k' ? KNOT : EMO[+c]).join('')).join('\n');
+    if (site.native) { site.native.share({text}); return; }
     const box = ref('copyBox');
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}

@@ -92,7 +92,7 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 .mp-group header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 9px}
 .mp-group h2{margin:0;font-size:clamp(28px,5vw,36px)}
 .mp-count{font-weight:600}
-.mp-group .rh-board{--h:clamp(68px,15vw,78px)}
+.mp-group .rh-board{--h:clamp(78px,15vw,82px)}
 .mp-pick{align-content:center;gap:5px}
 .mp-pick small{display:block;max-width:100%;font:500 13px/1.1 var(--text);letter-spacing:0;text-transform:none;color:var(--soft);text-align:center}
 .mp-pick[aria-pressed=true] small{color:inherit}

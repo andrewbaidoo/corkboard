@@ -37,6 +37,7 @@ async function route() {
   main.className = '';
   scrollTo(0, 0);
   dress(md);
+  if (window.Corkboard.native) window.Corkboard.native.moved();
   const seen = window.Corkboard && window.Corkboard.count;
   if (seen) seen.page(md ? 'mp-' + md.id : 'multiplayer');
   const answer = h.match(/^(yes|stop)-([0-9a-f-]{36})$/);
@@ -68,7 +69,7 @@ async function route() {
 }
 // There's no such game, or no way to reach it
 function lostPage(md, code) {
-  main.replaceChildren(el('div', {class: 'mp-front'}, el('h1', null, md.name), el('p', {class: 'mp-say'}, code ? `There’s no game called ${mp.sayCode(code)}. Check the code with whoever sent it.` : 'This page can’t reach the other players right now. Check your connection and try again.'),
+  main.replaceChildren(el('div', {class: 'mp-front'}, el('h1', null, md.name), el('p', {class: 'mp-say'}, code ? `There’s no game called ${mp.sayCode(code)}. Check the code with whoever sent it.` : 'We can’t reach the other players right now. Check your connection and try again.'),
     el('div', {class: 'mp-row'}, code ? null : btn('Try again', () => { open = null; route(); }, 'go'), el('a', {class: 'btn', href: '#' + md.id}, 'Back'))));
 }
 
@@ -99,7 +100,7 @@ function front(md, problem, o = {}) {
     go.disabled = true;
     go.textContent = 'Setting it up…';
     try { if (o.press) o.press(n.get('')); else { const m = await mp.create(md.id, n.get('Player 1'), md.make ? md.make() : {}); m.close(); location.hash = `${md.id}-${m.code}`; } }
-    catch (e) { if (!['offline', 'locked', 'busy'].includes(e.message)) console.error(e); said.hidden = false; said.textContent = e.say || (e.message === 'locked' ? mp.words.locked : 'This page can’t reach other devices right now. You can still try it on your own.'); go.disabled = false; go.textContent = friends; }
+    catch (e) { if (!['offline', 'locked', 'busy'].includes(e.message)) console.error(e); said.hidden = false; said.textContent = e.say || (e.message === 'locked' ? mp.words.locked : 'We can’t reach the other players right now. You can still try it on your own.'); go.disabled = false; go.textContent = friends; }
   }, 'go');
   main.append(el('div', {class: 'mp-front'},
     el('h1', null, md.name), el('p', {class: 'mp-say'}, md.say),

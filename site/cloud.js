@@ -14,7 +14,7 @@ const CONFIG = {
   // Games whose dailies began after the launch, and the day each one's daily No. 1 went out: the first day
   // loaded for it in private.daily_puzzles. Hoodwink and Knot count from the launch.
   starts: {'thread-the-needle': '2026-12-27', 'running-stitch': '2026-12-27'},
-  google: true            // Google sign-in: set up in Google Cloud (project corkboard-518015) and Supabase
+  google: !site.native    // Google sign-in: set up in Google Cloud (project corkboard-518015) and Supabase. Google won't show its page inside an app
 };
 const AUTH_KEY = 'sb-jeyvkqwwvushwuhtwcqo-auth-token';
 const NEXT_KEY = 'corkboard-after-sign-in';
@@ -161,11 +161,12 @@ async function setName(name) {
   return p;
 }
 
-// Email link: a guest keeps their results by adding an email; anyone else gets a sign-in link.
+// Email link: a guest keeps their results by adding an email; anyone else gets a sign-in link. The email also has a code in it,
+// for whoever reads it on another device, or plays in the app.
 async function sendLink(email, next) {
   await load();
   try { localStorage.setItem(NEXT_KEY, next || 'account'); } catch (e) {}
-  const emailRedirectTo = location.origin + location.pathname;
+  const emailRedirectTo = site.native ? 'https://corkboard.games/' : location.origin + location.pathname;
   if (state.user && state.user.guest) {
     const {error} = await client.auth.updateUser({email}, {emailRedirectTo});
     if (!error) return {kept: true};
@@ -174,6 +175,16 @@ async function sendLink(email, next) {
   const {error} = await client.auth.signInWithOtp({email, options: {emailRedirectTo, shouldCreateUser: true}});
   if (error) throw new Error(friendly(error));
   return {kept: false};
+}
+
+// kept: what sendLink answered. A guest's code confirms the new address, and any other signs in.
+async function useCode(email, token, kept) {
+  await load();
+  const {data, error} = await client.auth.verifyOtp({email, token, type: kept ? 'email_change' : 'email'});
+  if (error) throw new Error(/expired|invalid/i.test(error.message || '') ? 'That code isn’t right, or it has run out. Check the email, or send yourself a new one.' : friendly(error));
+  try { localStorage.removeItem(NEXT_KEY); } catch (e) {}
+  setUser(data.session);
+  emit();
 }
 
 // Google: a guest adds it to their own account, so their results come along; anyone else signs in.
@@ -342,7 +353,7 @@ const daily = {
 };
 
 site.cloud = {
-  CONFIG, state, on, load, guest, rpc, client: () => client, profile, setName, sendLink, google, signOut, deleteAccount, myData,
+  CONFIG, state, on, load, guest, rpc, client: () => client, profile, setName, sendLink, useCode, google, signOut, deleteAccount, myData,
   queueSave, flush, syncPractice, daily, runs, afterSignIn, hasStoredSession, isCallback, friendly,
   dates: {today, shift, number, dayOf, start, pretty, untilTomorrow, launch: CONFIG.launch}
 };

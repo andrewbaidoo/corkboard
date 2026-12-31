@@ -123,7 +123,7 @@ const template = () => `
       <div class="rh-ex rh-l4"><b>___cake</b><span>Pan, cheese, fish, sponge</span></div>
       <div class="rh-scale" aria-hidden="true"><i class="rh-l1"></i><i class="rh-l2"></i><i class="rh-l3"></i><i class="rh-l4"></i></div>
       <div class="rh-scale-t"><span>Plain</span><span>Devious</span></div>
-      <p class="rh-small">There are ${P.length} cases. Your progress is saved in this browser${window.Corkboard && window.Corkboard.cloud ? ', and in your account if you sign in' : ''}.</p>
+      <p class="rh-small">There are ${P.length} cases. Your progress is saved ${site.native ? site.native.here : 'in this browser'}${window.Corkboard && window.Corkboard.cloud ? ', and in your account if you sign in' : ''}.</p>
     </div>
   </dialog>
 
@@ -536,7 +536,7 @@ function mount(root, opts = {}) {
       note.hidden = !html;
     }
     ref('rows').innerHTML = g.guesses.map(r => `<div>${r.map(x => `<i class="rh-l${x + 1}"></i>`).join('')}</div>`).join('');
-    act('copy').innerHTML = `Copy result`;
+    act('copy').textContent = site.native ? 'Share result' : 'Copy result';
     ref('copyBox').hidden = true;
     show(resD);
     if (fresh && won) {
@@ -599,6 +599,7 @@ function mount(root, opts = {}) {
   }
   async function copy(btn) {
     const text = `Hoodwink, ${daily ? `daily No. ${daily.number}` : `case ${cur + 1}`}\n` + g.guesses.map(r => r.map(x => EMO[x]).join('')).join('\n');
+    if (site.native) { site.native.share({text}); return; }
     const box = ref('copyBox');
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}

@@ -192,7 +192,7 @@ function mount(root, m, ctx) {
     const s = mp.sorter(st.spot, {groups: answer(k, y), order: y.order, guesses: theirs().guesses, peek: true, bait: y.bait, say: said});
     stop.push(() => s.destroy());
     const sel = () => ((m.live[o.id] || {}).sel || []).filter(w => typeof w === 'string');
-    const talk = () => { const l = sel(), t = theirs(); st.say.textContent = t.st ? (t.st === 'lost' ? `${o.name} ran out of guesses.` : t.guesses.some(g => !g.ok) ? `${o.name} got there in the end.` : `${o.name} saw through all of it.`) : !m.here(o.id) ? `${o.name} has left the page for now.` : l.length ? `${o.name} is thinking about ${mp.list(l)}.` : `${o.name} is looking at your board.`; };
+    const talk = () => { const l = sel(), t = theirs(); st.say.textContent = t.st ? (t.st === 'lost' ? `${o.name} ran out of guesses.` : t.guesses.some(g => !g.ok) ? `${o.name} got there in the end.` : `${o.name} saw through all of it.`) : !m.here(o.id) ? `${o.name} has left for now.` : l.length ? `${o.name} is thinking about ${mp.list(l)}.` : `${o.name} is looking at your board.`; };
     const choose = () => { if (playing) return; const l = sel(), id = l.join(); if (id !== last) { last = id; s.select(l); } };
     const step = async () => {
       if (playing) return;
