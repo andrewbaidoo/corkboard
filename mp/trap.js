@@ -105,7 +105,7 @@ function mount(root, m, ctx) {
   let tableKey = '';
   function table() {
     const a = el('section', {class: 'mp-side'}), b = el('section', {class: 'mp-side'}), top = el('div', {class: 'mp-news'});
-    body.append(top, el('div', {class: 'mp-sides'}, a, b));
+    mp.add(body, top, el('div', {class: 'mp-sides'}, a, b), m.local ? null : mp.bell('it’s my turn', 'it’s your turn'));
     const draw = () => {
       const o = other(), y = mine(), t = theirs(), s1 = score(y, t), s2 = score(t, y), l = o && m.live[o.id] || {};
       const key = JSON.stringify([o && o.name, y.set, y.plan, y.st, y.t0, y.guesses.length, t.set, t.plan, t.st, t.t0, t.guesses.length, o && m.here(o.id), at, m.head.round, m.trouble]);
@@ -192,7 +192,7 @@ function mount(root, m, ctx) {
     const s = mp.sorter(st.spot, {groups: answer(k, y), order: y.order, guesses: theirs().guesses, peek: true, bait: y.bait, say: said});
     stop.push(() => s.destroy());
     const sel = () => ((m.live[o.id] || {}).sel || []).filter(w => typeof w === 'string');
-    const talk = () => { const l = sel(), t = theirs(); st.say.textContent = t.st ? (t.st === 'lost' ? `${o.name} ran out of guesses.` : t.guesses.some(g => !g.ok) ? `${o.name} got there in the end.` : `${o.name} saw through all of it.`) : !m.here(o.id) ? `${o.name} has left the page for now.` : l.length ? `${o.name} is thinking about ${mp.list(l)}.` : `${o.name} is looking at your board.`; };
+    const talk = () => { const l = sel(), t = theirs(); st.say.textContent = t.st ? (t.st === 'lost' ? `${o.name} ran out of guesses.` : t.guesses.some(g => !g.ok) ? `${o.name} got there in the end.` : `${o.name} saw through all of it.`) : !m.here(o.id) ? `${o.name} has left for now.` : l.length ? `${o.name} is thinking about ${mp.list(l)}.` : `${o.name} is looking at your board.`; };
     const choose = () => { if (playing) return; const l = sel(), id = l.join(); if (id !== last) { last = id; s.select(l); } };
     const step = async () => {
       if (playing) return;

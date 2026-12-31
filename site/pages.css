@@ -54,6 +54,8 @@
 .pg-row{display:flex;flex-wrap:wrap;gap:8px}
 .pg-row input{flex:1 1 230px;min-height:50px;padding:0 14px;border:2px solid var(--fg);border-radius:var(--r);background:var(--bg);font-size:17px}
 .pg-row input::placeholder{color:var(--soft);opacity:1}
+.pg-code input{flex:0 1 190px;font-size:24px;letter-spacing:.14em}
+.pg-after{margin-top:18px!important}
 .pg-hint{margin:8px 0 0!important;color:var(--soft);font-size:15px}
 .pg-err{margin:10px 0 0!important;font-weight:700}
 .pg-or{margin:14px 0 10px!important}

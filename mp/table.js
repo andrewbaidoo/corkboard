@@ -25,7 +25,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function close() { if (open) { open.ctl && open.ctl.destroy(); open.m && open.m.close(); } open = null; shouting(null); }
 
 async function route() {
-  const h = decodeURIComponent(location.hash.slice(1)).toLowerCase(), t = ++turn;
+  let h = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+  // From a message that it's your turn, or from your own games: .me means you're already in this one. An email's link ends in a pass
+  // instead, for a browser that doesn't know you yet.
+  const t = ++turn, tail = (h.match(/\.(me|[0-9a-f-]{36})$/) || [])[1];
+  if (tail) { h = h.slice(0, -tail.length - 1); history.replaceState(null, '', '#' + h); }
   const md = mp.modes.slice().sort((a, b) => b.id.length - a.id.length).find(x => h === x.id || h.startsWith(x.id + '-')), rest = md && h.length > md.id.length ? h.slice(md.id.length + 1) : '';
   if (open && open.hash === h) return;
   close();
@@ -33,9 +37,18 @@ async function route() {
   main.className = '';
   scrollTo(0, 0);
   dress(md);
+  if (window.Corkboard.native) window.Corkboard.native.moved();
   const seen = window.Corkboard && window.Corkboard.count;
   if (seen) seen.page(md ? 'mp-' + md.id : 'multiplayer');
+  const answer = h.match(/^(yes|stop)-([0-9a-f-]{36})$/);
+  if (answer) return mp.answer(main, answer[1], answer[2]);
   if (!md) return home();
+  if (tail && tail !== 'me' && mp.isCode(rest)) {
+    main.append(el('p', {class: 'mp-wait'}, 'Finding the game…'));
+    await mp.ask('use_pass', {p_code: rest, p_key: tail}).catch(() => {});
+    if (t !== turn) return;
+    main.replaceChildren();
+  }
   if (md.page) { open = {hash: h, ctl: md.page(main, rest, {front, dress: game => dress({...md, game}), call})}; return; }
   if (!rest) return front(md);
   if (rest === 'solo') return start(md, mp.solo(md.id, md.bots), h);
@@ -49,12 +62,14 @@ async function route() {
   }
   if (t !== turn) { m.close(); return; }
   if (m.head.game !== md.id && mode(m.head.game)) { m.close(); location.replace(`#${m.head.game}-${rest}`); return; }
+  // No need to ask who you are if you've just come from your own games, or if there's no other seat you could mean
+  if (!m.me && m.maybe && (tail || Object.keys(m.seats).length >= md.max)) m.settle(m.maybe);
   if (m.me) return start(md, m, h);
   join(md, m, h);
 }
 // There's no such game, or no way to reach it
 function lostPage(md, code) {
-  main.replaceChildren(el('div', {class: 'mp-front'}, el('h1', null, md.name), el('p', {class: 'mp-say'}, code ? `There’s no game called ${mp.sayCode(code)}. Check the code with whoever sent it.` : 'This page can’t reach the other players right now. Check your connection and try again.'),
+  main.replaceChildren(el('div', {class: 'mp-front'}, el('h1', null, md.name), el('p', {class: 'mp-say'}, code ? `There’s no game called ${mp.sayCode(code)}. Check the code with whoever sent it.` : 'We can’t reach the other players right now. Check your connection and try again.'),
     el('div', {class: 'mp-row'}, code ? null : btn('Try again', () => { open = null; route(); }, 'go'), el('a', {class: 'btn', href: '#' + md.id}, 'Back'))));
 }
 
@@ -85,7 +100,7 @@ function front(md, problem, o = {}) {
     go.disabled = true;
     go.textContent = 'Setting it up…';
     try { if (o.press) o.press(n.get('')); else { const m = await mp.create(md.id, n.get('Player 1'), md.make ? md.make() : {}); m.close(); location.hash = `${md.id}-${m.code}`; } }
-    catch (e) { if (!['offline', 'locked', 'busy'].includes(e.message)) console.error(e); said.hidden = false; said.textContent = e.say || (e.message === 'locked' ? mp.words.locked : 'This page can’t reach other devices right now. You can still try it on your own.'); go.disabled = false; go.textContent = friends; }
+    catch (e) { if (!['offline', 'locked', 'busy'].includes(e.message)) console.error(e); said.hidden = false; said.textContent = e.say || (e.message === 'locked' ? mp.words.locked : 'We can’t reach the other players right now. You can still try it on your own.'); go.disabled = false; go.textContent = friends; }
   }, 'go');
   main.append(el('div', {class: 'mp-front'},
     el('h1', null, md.name), el('p', {class: 'mp-say'}, md.say),
@@ -122,8 +137,8 @@ async function yours(host, md) {
   const show = rows.filter(r => !md || r.md === md).sort((a, b) => b.turn - a.turn || (a.at < b.at ? 1 : -1)).slice(0, md ? 12 : 8);
   if (!show.length) return;
   host.replaceChildren(el('section', {class: 'mp-yours'}, el('h2', null, 'Your games'), el('ul', {class: 'mp-games'}, show.map(r => el('li', {class: r.turn ? 'mp-turn' : '', 'data-game': r.turn ? r.md.game || '' : null},
-    el('a', {href: `#${r.md.id}-${r.code}`}, md ? null : el('b', null, r.md.name), el('span', null, r.say)),
-    el('button', {class: 'mp-link', type: 'button', 'aria-label': `Take ${r.md.name}, ${mp.sayCode(r.code)}, off this list`, onclick: e => { mp.keep.set('mp-gone', [r.code, ...hidden()].slice(0, 60)); mp.forget(r.code); const s = e.target.closest('section'); e.target.closest('li').remove(); if (!s.querySelector('li')) s.remove(); }}, 'Hide'))))));
+    el('a', {href: `#${r.md.id}-${r.code}${r.md.page ? '' : '.me'}`}, md ? null : el('b', null, r.md.name), el('span', null, r.say)),
+    el('button', {class: 'mp-link', type: 'button', 'aria-label': `Take ${r.md.name}, ${mp.sayCode(r.code)}, off this list`, onclick: e => { mp.keep.set('mp-gone', [r.code, ...hidden()].slice(0, 60)); mp.forget(r.code); const s = e.target.closest('section'); e.target.closest('li').remove(); if (!s.querySelector('li')) s.remove(); }}, 'Hide')))), mp.bell('it’s my turn', 'it’s your turn')));
 }
 
 function join(md, m, h) {

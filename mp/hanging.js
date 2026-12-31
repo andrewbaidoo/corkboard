@@ -99,7 +99,7 @@ function mount(root, m, ctx) {
         if (h.ask.by === me) said.textContent = 'The clock has stopped.'; else said.textContent = `${name()} says it is.`;
       } else if (!h.snap) {
         over.replaceChildren(t ? el('span', {class: 'mp-typing'}, '•'.repeat(t)) : el('span', {class: 'mp-wait2'}, `${name()}’s turn`));
-        line.textContent = mine ? `What goes after ${up(c)}?` : !m.here(them) ? `${name()} has left the page. The clock will wait.` : `${name()} needs a word to go after ${up(c)}.`;
+        line.textContent = mine ? `What goes after ${up(c)}?` : !m.here(them) ? `${name()} has left. The clock will wait.` : `${name()} needs a word to go after ${up(c)}.`;
         row.replaceChildren(addB);
         addB.disabled = !mine;
         if (mine && h.refused) { said.textContent = `${name()} says ${up(h.refused)} doesn’t count. Try another.`; }

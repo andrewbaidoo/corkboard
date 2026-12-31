@@ -4,7 +4,8 @@
 (() => {
 'use strict';
 const mp = window.mp, cloud = window.Corkboard.cloud, {Match, LATELY, SEATS, TAB, tab, note, copy} = mp;
-const HOME = location.hostname === 'corkboard.games' ? 'https://corkboard.games/multiplayer' : location.origin + location.pathname;
+// In the app too, a link goes to the website, where anybody can open it
+const HOME = location.hostname === 'corkboard.games' || window.Corkboard.native ? 'https://corkboard.games/multiplayer' : location.origin + location.pathname;
 window.MP_HOME = HOME;
 mp.words = {
   intro: ['Seven games to play with other people. They’re new, so if something breaks or doesn’t seem fair, write to ', mp.el('a', {href: 'mailto:hello@corkboard.games'}, 'hello@corkboard.games'), ' and tell us.'],

@@ -760,5 +760,187 @@ call(Q, SET, 'new-badger', 'Quin', json.dumps(TB))
 check([x[0] for x in owner('select code from private.traps order by code')] == ['new-badger', 'sly-badger'], 'traps nobody looked at for 30 days are gone')
 check(call(P, 'select public.drop_trap(%s)', 'sly-badger') == (True, None) and call('anon', SEE, 'sly-badger') == (None, None) and owner("select count(*) from private.trap_tries where code = 'sly-badger'")[0][0] == 0, 'the owner can take one down, tries and all')
 
+# --- telling people it's their turn --------------------------------------------------------
+owner('delete from private.matches'); owner('delete from private.traps'); owner('delete from net.calls')
+at('09:00:00', 1)
+def later(seconds): owner('update private.settings set test_clock = test_clock + make_interval(secs => %s)', seconds)
+def service(sql, *args):
+    with db.transaction():
+        with db.cursor() as c:
+            c.execute('set local role service_role')
+            c.execute(sql, args)
+            return c.fetchone()[0]
+def take(mail=False): return service('select public.take_messages(%s)', mail)
+def told(who): return [(k, key, w, m) for k, key, w, m in owner('select kind, key, who, more from private.messages where user_id = %s order by id', who)]
+def calls(): return owner('select count(*) from net.calls')[0][0]
+F, G, H, I, J = (str(uuid.uuid4()) for _ in range(5))
+GUESTS |= {F, G, H, J}
+for u in (F, G, H, I, J): owner('insert into auth.users (id, is_anonymous) values (%s, %s)', u, u in GUESTS)
+ADD, KEYS = 'select public.add_device(%s, %s, %s)', json.dumps({'p256dh': 'B' * 87, 'auth': 'a' * 22})
+box = lambda n: f'https://fcm.googleapis.com/fcm/send/device-{n}-0123456789'
+seat = lambda name, *rounds: {'name': name, 'rounds': list(rounds)}
+rnd = lambda set_=0, st='', *oks: {'picks': [[], [], [], []], 'set': set_, 'st': st, 'guesses': [{'w': [], 'ok': o} for o in oks]}
+def move(who, code, s, data): return call(who, 'select public.play_match(%s, 0, %s)', code, json.dumps([{'do': 'seat', 'id': s, 'data': data}]))
+def begin(who, code, game, name): return call(who, 'select public.start_match(%s, %s, %s)', code, json.dumps({'game': game}), json.dumps({'name': name}))
+def sit(who, code, name, n=2): return call(who, 'select public.play_match(%s, 0, %s)', code, json.dumps([{'do': 'sit', 'data': {'name': name}, 'max': n}]))
+def look(who, code): return call(who, 'select public.play_match(%s, 0)', code)
+
+begin(F, 'calm-otter', 'trap', 'Fay'); sit(G, 'calm-otter', 'Gus')
+_, err = move(G, 'calm-otter', 'b', seat('Gus', rnd(5)))
+check(err is None and told(F) == [] and calls() == 0 and owner('select count(*) from private.match_parts where seen is not null')[0][0] == 0, f'nothing is written down for somebody who hasn’t asked ({err})')
+for kind, token, keys, why in (('web', 'https://example.com/push/0123456789', KEYS, 'an address that isn’t a browser’s'), ('web', 'http://fcm.googleapis.com/fcm/send/0123456789', KEYS, 'an unlocked address'),
+                               ('web', 'https://fcm.googleapis.com.example.com/0123456789', KEYS, 'an address that only looks like one'), ('web', 'https://evil.com/?https://fcm.googleapis.com/0123', KEYS, 'an address with another one inside'),
+                               ('web', box(1), None, 'no keys'), ('web', box(1), json.dumps({'p256dh': 'x', 'auth': 'y'}), 'bad keys'), ('fax', box(1), KEYS, 'a device we don’t know'), ('ios', 'https://fcm.googleapis.com/fcm/send/1234567', None, 'a web address for a phone')):
+    raises(F, ADD, 'an address we can’t send to', f'refuses {why}', kind, token, keys)
+raises('anon', ADD, 'permission denied', 'a device needs at least a guest account', 'web', box(1), KEYS)
+v, err = call(F, ADD, 'web', box(1), KEYS)
+check(err is None and v == {'key': None, 'mail': False, 'device': True, 'email': None}, f'a device can be added ({err or v})')
+check(call(G, 'select public.my_messages(%s)', box(1))[0]['device'] is False and call('anon', 'select public.my_messages()')[0]['device'] is False, 'and it’s only theirs')
+for f, args in (('take_messages', 'false'), ('drop_devices', "'{1}'"), ('push_keys', 'null')):
+    raises(F, f'select public.{f}({args})', 'permission denied', f'players cannot call {f}'); raises('anon', f'select public.{f}({args})', 'permission denied', f'nor can visitors')
+
+_, err = move(G, 'calm-otter', 'b', seat('Gus', rnd(5), rnd(9)))
+check(err is None and told(F) == [('trap', '1', 'Gus', {'round': 1})] and calls() == 1, f'the other one’s trap is ready, and the sender is called ({err} {told(F)} {calls()})')
+move(G, 'calm-otter', 'b', seat('Gus', rnd(5), rnd(9), rnd()))
+check(len(told(F)) == 1 and calls() == 2, 'the same trap isn’t news twice')   # it's still waiting to be picked up, so the sender is called again
+v = take()
+check(len(v) == 1 and (v[0]['kind'], v[0]['game'], v[0]['code'], v[0]['who']) == ('trap', 'trap', 'calm-otter', 'Gus') and [(d['kind'], d['token'], d['keys']) for d in v[0]['devices']] == [('web', box(1), json.loads(KEYS))] and v[0]['email'] is None, f'the sender gets it with where to send it ({v})')
+check(take() == [], 'and only once')
+move(G, 'calm-otter', 'b', seat('Gus', rnd(5)))
+check(calls() == 2, 'nothing due, nobody called')
+
+look(F, 'calm-otter'); later(30)
+n = calls(); move(G, 'calm-otter', 'b', seat('Gus', rnd(5, 'won', True, False, True, False, True, True)))
+check(told(F)[-1] == ('won', '0', 'Gus', {'miss': 2}) and calls() == n, f'somebody who was on the page just now isn’t told straight away ({told(F)[-1]})')
+later(20); look(F, 'calm-otter'); later(60)
+check(take() == [], 'nor at all if they looked again')
+move(G, 'calm-otter', 'b', seat('Gus', rnd(5, 'won'), rnd(7, 'lost', False, False, False, False)))
+later(50); owner('select private.every_minute()')
+v = take(); check([(x['kind'], x['more']) for x in v] == [('lost', {'miss': 4})] and calls() == n + 1, f'if they don’t, the next minute brings it ({v} {calls() - n})')
+later(300); move(F, 'calm-otter', 'a', seat('Fay', rnd(3)))
+check(told(G) == [], 'the other player hasn’t asked for any')
+for bad in ({'name': 'Gus', 'rounds': 'x'}, {'name': 'Gus', 'rounds': [1, None, 'x', []]}, {'name': 'Gus', 'rounds': [{'set': {}, 'st': 7, 'guesses': 'x'}]}, {'name': 'Gus', 'rounds': [{'set': 'soon', 'st': 'won', 'guesses': {}}]}, {'name': 'Gus'}):
+    _, err = move(G, 'calm-otter', 'b', bad); check(err is None, f'odd seats do no harm: {json.dumps(bad)[:60]} ({err})')
+owner('delete from private.messages')
+
+# sitting down
+later(300)
+begin(F, 'dim-otter', 'tongue-tied', 'Fay'); later(300); sit(G, 'dim-otter', 'rudeword')
+check([x[:3] for x in told(F)] == [('joined', G, 'Player')], f'whoever began the game hears that somebody has joined, and a rude name is left out ({told(F)})')
+begin(F, 'fat-otter', 'trap', 'Fay'); move(F, 'fat-otter', 'a', seat('Fay', rnd(3))); later(300); sit(G, 'fat-otter', 'Gus')
+begin(F, 'big-otter', 'trap', 'Fay'); later(300); sit(G, 'big-otter', 'Gus')
+begin(G, 'red-otter', 'hoodwinker', 'Gus'); sit(F, 'red-otter', 'Fay', 8); later(300); sit(H, 'red-otter', 'Hal', 8)
+begin(F, 'old-otter', 'tongue-tied', 'Fay'); sit(F, 'old-otter', 'Fay too')
+check([x[0] for x in owner("select code from private.messages where kind = 'joined' order by id")] == ['dim-otter', 'big-otter'], 'but not when there’s a trap for them already, not the other guests, and not when it’s the same person')
+owner('delete from private.messages')
+
+# the dailies
+for g, x in (('red-herring', RH), ('knot', KN)):
+    for k in range(3): owner('insert into private.daily_puzzles (game, day, groups, board) values (%s, private.today() + %s, %s, %s) on conflict do nothing', g, k, groups_json(x), board_of(x))
+begin(F, 'wet-otter', 'beat-my-daily', 'Fay'); sit(G, 'wet-otter', 'Gus', 8); sit(H, 'wet-otter', 'Hal', 8); call(H, ADD, 'web', box(2), KEYS); later(600); owner('delete from private.messages')
+def solve(who, game, gs, k=0):
+    day = owner('select private.today() + %s', k)[0][0]
+    for _, ws in gs: v, err = call(who, 'select public.submit_guess(%s, %s, %s)', game, day, ws)
+    return v, err
+KN2 = [['', ['CANARY', 'EAGLE', 'WREN', 'HERON']], ['', ['EAGLE', 'IRON', 'PUTT', 'BOGEY']], ['', ['IRON', 'COPPER', 'ZINC', 'TIN']], ['', ['COPPER', 'CANARY', 'MAUVE', 'CRIMSON']]]
+v, err = solve(G, 'knot', KN2); day = owner('select private.today()::text')[0][0]
+check(err is None and v['status'] == 'won' and [told(u) for u in (F, H, G)] == [[('daily', day, 'Gus', {'puzzle': 'knot'})]] * 2 + [[]] and calls() > 0, f'when somebody finishes a daily, the others in their game hear ({err} {told(F)} {told(H)})')
+solve(G, 'red-herring', RH)
+check(len(told(F)) == 1, 'once a day'); solve(F, 'knot', KN2)
+check([x['devices'][0]['token'] for x in take()] == [box(2)], 'not if they’ve played it themselves since')
+later(86400); solve(H, 'red-herring', RH); check([x[:3] for x in told(F)][1:] == [('daily', owner('select private.today()::text')[0][0], 'Hal')], f'and again the next day ({told(F)})')
+owner('delete from private.messages'); old = owner('select private.first_open_day() - 1')[0][0]
+owner('insert into private.daily_puzzles (game, day, groups, board) values (%s, %s, %s, %s) on conflict do nothing', 'red-herring', old, groups_json(RH), board_of(RH))
+for _, ws in RH: call(G, 'select public.submit_guess(%s, %s, %s)', 'red-herring', old, ws)
+check(told(F) == [], 'an old daily isn’t news')
+
+# Tourist Trap
+call(F, SET, 'sad-otter', 'Fay', json.dumps(TB)); later(300)
+call(G, TRY, 'sad-otter', json.dumps([[0, 4, 8, 12], [1, 4, 8, 12], [2, 4, 8, 12], [3, 4, 8, 12]]), 'Gus')
+check(told(F) == [('tried', 'first', 'Gus', {'n': 1, 'lost': True})], f'the first person in a trap ({told(F)})')
+for u in (H, I, J): call(u, TRY, 'sad-otter', json.dumps(OK4), None)
+check([(x[0], x[2], x[3]) for x in told(F)[1:]] == [('tried', 'Somebody', {'n': 2, 'lost': False})], f'then at most once in six hours ({told(F)})')
+take(); owner('delete from private.messages'); later(5)
+call(B, TRY, 'sad-otter', json.dumps(OK4), None); later(21600); call(C, TRY, 'sad-otter', json.dumps(OK4), None); later(2); call(F, SEE, 'sad-otter')
+check(len(told(F)) >= 1 and take() == [], 'and not if they’ve looked at it since')
+owner('delete from private.messages')
+
+# by email
+MAIL, WHO = 'select public.set_email(%s)', 'select public.my_messages()'
+raises(G, MAIL, 'can’t send emails', 'no email address is taken while emails can’t be sent', 'gus@example.com'); take(True)
+for bad in ('gus', 'gus@', '@example.com', 'gus@example', 'a b@example.com', 'gus@example.com, hal@example.com', '<gus@example.com>', 'x' * 250 + '@example.com'):
+    raises(G, MAIL, 'doesn’t look like an email address', f'refuses {bad[:40]}', bad)
+raises('anon', MAIL, 'permission denied', 'an email address needs at least a guest account', 'gus@example.com')
+n = calls(); v, err = call(G, MAIL, ' Gus@Example.com ')
+check(err is None and v['email'] == {'to': 'gus@example.com', 'ok': False} and calls() == n + 1, f'an address has to say yes first ({err or v})')
+v = take(True); key = v[0]['email']['key'] if v else None
+check(len(v) == 1 and v[0]['kind'] == 'confirm' and v[0]['email']['to'] == 'gus@example.com' and v[0]['email']['pass'] is None and v[0]['devices'] == [], f'so it’s asked ({v})')
+move(F, 'calm-otter', 'a', seat('Fay', rnd(3), rnd(4))); check(told(G)[1:] == [], 'and nothing else goes there until then')
+check(call('anon', 'select public.answer_email(%s, true)', str(uuid.uuid4()))[0]['found'] is False, 'a made-up key does nothing')
+v, err = call('anon', 'select public.answer_email(%s, true)', key); check(err is None and v == {'found': True, 'to': 'g…@example.com'} and call(G, WHO)[0]['email']['ok'], f'the link in the email says yes, in any browser ({err or v})')
+later(300); move(F, 'calm-otter', 'a', seat('Fay', rnd(3), rnd(4), rnd(5)))
+check(take(True) == [], 'an email waits a few minutes'); later(200); v = take(True)
+check([(x['kind'], x['email']['to'], x['email']['key'] == key, bool(x['email']['pass']), x['devices']) for x in v] == [('trap', 'gus@example.com', True, True, [])], f'then it goes ({v})'); ps = v[0]['email']['pass']
+move(F, 'calm-otter', 'a', seat('Fay', rnd(3), rnd(4), rnd(5), rnd(6))); later(30); look(G, 'calm-otter'); later(200); check(take(True) == [], 'unless they’ve seen it by then')
+move(F, 'calm-otter', 'a', seat('Fay', rnd(3), rnd(4), rnd(5), rnd(6), rnd(7))); later(300); check([bool(x['email']) for x in take(False)] == [False] and take(True) == [], 'or emails can’t be sent')
+take(True)
+# the pass
+v, err = call(J, 'select public.use_pass(%s, %s)', 'calm-otter', str(uuid.uuid4())); check(v is False, 'a made-up pass opens nothing')
+check(call(J, 'select public.use_pass(%s, %s)', 'dim-otter', ps)[0] is False, 'nor does one for another game'); raises('anon', 'select public.use_pass(%s, %s)', 'permission denied', 'using a pass takes at least a guest account', 'calm-otter', ps)
+check(call(G, 'select public.use_pass(%s, %s)', 'calm-otter', ps)[0] is True and look(G, 'calm-otter')[0]['yours'] == ['b'], 'in the browser they play in, it changes nothing')
+v, err = call(J, 'select public.use_pass(%s, %s)', 'calm-otter', ps)
+check(v is True and look(J, 'calm-otter')[0]['yours'] == ['b'] and look(G, 'calm-otter')[0]['yours'] == [] and look(G, 'dim-otter')[0]['yours'] == ['b'], f'in another one it brings that seat over, and no other ({err or v})')
+check(call(J, WHO)[0]['email'] == {'to': 'gus@example.com', 'ok': True} and call(G, WHO)[0]['email']['ok'], 'and the emails come along')
+later(300); move(F, 'calm-otter', 'a', seat('Fay', *[rnd(9)] * 7)); later(200); v = take(True); check(len(v) == 2 and {x['email']['pass'] for x in v} == {ps} and len(told(J)) >= 2, f'the next one goes there from the new browser ({len(v)})')
+check(call(J, 'select public.use_pass(%s, %s)', 'calm-otter', ps)[0] is True, 'and the same link goes on working')
+call(I, SET, 'mad-otter', 'Ida', json.dumps(TB)); owner("insert into private.passes (user_id, code, made) values (%s, 'mad-otter', private.clock())", I); tp = owner("select key from private.passes where code = 'mad-otter'")[0][0]
+check(call(J, 'select public.use_pass(%s, %s)', 'mad-otter', str(tp))[0] is True and call(J, SEE, 'mad-otter')[0]['yours'], 'a trap can be brought over too')
+owner("update private.passes set made = made - interval '41 days' where code = 'calm-otter'"); check(call(H, 'select public.use_pass(%s, %s)', 'calm-otter', ps)[0] is False, 'an old pass has run out')
+# limits
+GUESTS -= {I}; owner('delete from private.messages')
+def mail_as(who, email, own):
+    with db.transaction():
+        with db.cursor() as c:
+            c.execute('set local role authenticated'); c.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps({'sub': who, 'role': 'authenticated', 'is_anonymous': False, 'email': own}),)); c.execute(MAIL, (email,)); return c.fetchone()[0]
+v = mail_as(I, 'ida@example.com', 'Ida@example.com'); check(v['email'] == {'to': 'ida@example.com', 'ok': True} and told(I) == [], f'the address they sign in with needn’t say yes ({v})')
+v = mail_as(I, 'other@example.com', 'ida@example.com'); check(v['email'] == {'to': 'other@example.com', 'ok': False}, 'another one does')
+call(I, MAIL, 'more@example.com'); call(I, MAIL, 'evenmore@example.com'); raises(I, MAIL, 'a lot of emails', 'three new addresses a day', 'toomany@example.com')
+for u in (F, H): call(u, MAIL, 'victim@example.com')
+call(G, MAIL, 'victim@example.com'); raises(J, MAIL, 'a lot of emails', 'and nobody can pester an address', 'victim@example.com')
+owner("insert into private.messages (user_id, code, game, kind, key, who, made) select %s, '', '', 'confirm', 'x' || g, '', private.clock() from generate_series(1, 40) g", G); raises(J, MAIL, 'a lot of emails', 'or send hundreds', 'new@example.com')
+owner('delete from private.messages'); owner('delete from private.mailboxes'); owner("insert into private.mailboxes (user_id, email, ok, asked) values (%s, 'fay@example.com', true, private.clock())", F)
+call(F, 'select public.drop_device(%s)', box(1))
+for k in range(12): owner("select private.tell(%s, 'calm-otter', 'trap', 'trap', %s, 'Gus')", F, f'n{k}')
+later(300); v = take(True); check(sum(1 for x in v if x['email']) == 8, f'eight emails a day to one person ({sum(1 for x in v if x["email"])})')
+owner('update private.settings set mails_a_day = 10'); owner("insert into private.mailboxes (user_id, email, ok, asked) values (%s, 'gus@example.com', true, private.clock())", G)
+for k in range(5): owner("select private.tell(%s, 'dim-otter', 'tongue-tied', 'joined', %s, 'Fay')", G, f'n{k}')
+later(300); v = take(True); check(sum(1 for x in v if x['email']) == 2, f'and only so many altogether ({sum(1 for x in v if x["email"])})'); owner('update private.settings set mails_a_day = 70')
+owner('delete from private.messages')
+for k in range(45): owner("select private.tell(%s, 'calm-otter', 'trap', 'trap', %s, 'Gus')", F, f'm{k}')
+check(len(told(F)) == 40, 'forty messages a day is plenty')
+# stopping
+fk = owner('select key from private.mailboxes where user_id = %s', F)[0][0]; look(F, 'calm-otter'); check(owner("select seen is not null from private.match_parts where user_id = %s and code = 'calm-otter'", F) == [(True,)], '(we know when they last looked)')
+v, err = call('anon', 'select public.answer_email(%s, false)', str(fk)); check(err is None and v['found'] and call(F, WHO)[0]['email'] is None and told(F) == [], f'the link in an email stops them ({err or v})')
+check(owner('select count(*) from private.match_parts where user_id = %s and seen is not null', F)[0][0] == 0 and owner('select count(*) from private.passes where user_id = %s', F)[0][0] == 0, 'and we forget the rest')
+call(G, MAIL, None); check(call(G, WHO)[0]['email'] is None, 'so does the page')
+# devices
+for k in range(10): call(F, ADD, 'web', box(f'f{k}'), KEYS); later(1)
+check(owner('select count(*), min(token) from private.devices where user_id = %s', F)[0] == (8, box('f2')), 'eight devices at most, the newest ones')
+call(G, ADD, 'web', box('f9'), KEYS); check(owner('select user_id::text from private.devices where token = %s', box('f9')) == [(G,)], 'a browser that changes hands goes with whoever uses it now')
+check(call('anon', 'select public.renew_device(%s, %s, %s)', box('f9'), box('new'), KEYS)[0] is True and call('anon', 'select public.renew_device(%s, %s, %s)', box('f9'), box('newer'), KEYS)[0] is False and call('anon', 'select public.renew_device(%s, %s, %s)', box('new'), 'https://example.com/0123456789', KEYS)[0] is False, 'a browser can say it has a new address')
+i = owner('select id from private.devices where token = %s', box('new'))[0][0]; owner('select public.drop_devices(array[%s]::bigint[])', i); check(owner('select count(*) from private.devices where user_id = %s', G)[0][0] == 0, 'the sender takes out devices that are gone')
+v = service('select public.push_keys(null)'); check(v is None, 'no key yet'); K1, K2 = ({'public': x * 87, 'secret': {'d': x}} for x in 'AB')
+check(service('select public.push_keys(%s)', json.dumps(K1)) == K1 and service('select public.push_keys(%s)', json.dumps(K2)) == K1 and call('anon', WHO)[0]['key'] == 'A' * 87, 'the first key the sender makes is the one that stays, and pages get the public half')
+d, err = call(F, 'select public.my_data()'); check(err is None and len(d['messages']['devices']) == 7 and d['messages']['email'] is None, f'a player’s download has it in it ({err})')
+# whatever breaks, the game goes on
+owner('alter schema net rename to net_away'); _, err = move(J, 'calm-otter', 'b', seat('Gus', *[rnd(5)] * 9)); later(200); begin(F, 'raw-otter', 'tongue-tied', 'Fay'); later(200); _, e2 = sit(H, 'raw-otter', 'Hal')
+check(err is None and e2 is None and len([x for x in told(F) if x[0] == 'joined']) == 1, f'a sender that can’t be called never gets in the way ({err} {e2})'); owner('alter schema net_away rename to net')
+check(owner('select command from cron.job') == [('select private.every_minute()',)], 'and the clock is set')
+owner("insert into private.mailboxes (user_id, email, ok, asked) values (%s, 'h@example.com', false, private.clock())", H)
+owner("update private.settings set test_clock = date_trunc('hour', test_clock) + interval '8 days 17 minutes'"); owner('select private.every_minute()')
+check(owner('select (select count(*) from private.messages), (select count(*) from private.mailboxes)')[0] == (0, 0), 'old messages go, and addresses that never said yes')
+call(F, 'select public.delete_my_account()'); check(owner('select count(*) from private.devices where user_id = %s', F)[0][0] == 0, 'deleting an account takes its devices out')
+for t in ('devices', 'mailboxes', 'messages', 'passes', 'push_key'): raises(G, f'select count(*) from private.{t}', 'permission denied', f'players cannot read private.{t}')
+
 print('\nAll database checks passed.' if not fails else f'\n{len(fails)} FAILED')
 sys.exit(1 if fails else 0)

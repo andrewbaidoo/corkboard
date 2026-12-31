@@ -64,10 +64,11 @@ mp.lobby = (host, m, ctx, o) => {
   const list = el('ul', {class: 'mp-people'}), row = el('div', {class: 'mp-row'}), note = el('p', {class: 'mp-small', role: 'status', 'aria-live': 'polite'});
   host.append(el('div', {class: 'mp-sides'}, el('section', {class: 'mp-side'}, el('h2', null, o.title || 'Get everybody in'), el('p', null, o.say || 'Send them the link, or read out the code.'), ctx.invite()),
     el('section', {class: 'mp-side'}, el('h2', null, 'Who’s in'), list, note, row)));
+  if (m.me === 'a') host.append(mp.bell('somebody joins'));   // only whoever began the game hears about that
   let was = '', off = false;
   function draw() {
     const seats = Object.keys(m.seats).sort(), people = seats.filter(s => !m.seats[s].bot), lead = people.filter(s => s === m.me || m.here(s))[0] === m.me, n = seats.length;
-    const away = () => people.filter(s => s !== m.me && !m.here(s)), ready = () => seats.filter(s => !away().includes(s)), gone = () => `${mp.list(away().map(s => m.seats[s].name))} ${away().length > 1 ? 'aren’t' : 'isn’t'} on the page right now`;
+    const away = () => people.filter(s => s !== m.me && !m.here(s)), ready = () => seats.filter(s => !away().includes(s)), gone = () => `${mp.list(away().map(s => m.seats[s].name))} ${away().length > 1 ? 'aren’t' : 'isn’t'} here right now`;
     const id = JSON.stringify([seats.map(s => [s, m.seats[s].name, m.here(s)]), lead]);
     if (id === was) return;
     was = id;
