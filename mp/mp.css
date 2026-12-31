@@ -203,6 +203,8 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 .mp-next input{width:100%;height:100%;padding:0 12px;border:0;background:none;color:inherit;font:400 min(72px,17cqi)/1 var(--big);letter-spacing:.01em;text-align:center;text-transform:uppercase;outline:0}
 .mp-next:focus-within{box-shadow:inset 0 0 0 3px var(--fg)}
 .mp-over{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--tile) 55%,var(--bg));font:400 min(72px,17cqi)/1 var(--big);letter-spacing:.01em}
+/* An iPhone draws the cursor on top of everything, this cover too */
+.mp-next:has(.mp-over:not([hidden])) input{caret-color:transparent}
 .mp-over .mp-wait2{font:600 clamp(16px,4.4vw,20px)/1.2 var(--text);letter-spacing:0}
 .mp-typing{letter-spacing:.04em}
 .mp-join .mp-word{grid-column:1/-1;background:var(--solid);color:var(--solid-fg)}
