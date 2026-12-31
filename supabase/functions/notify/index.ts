@@ -119,6 +119,19 @@ export function letter(m: Message) {
 </html>`;
   return {subject: line.replace(/\.$/, ''), text, html};
 }
+// Does Resend take our key? With a wrong one, or one that has been taken back, the site shouldn't offer emails at all
+let taken: Promise<boolean> | null = null;
+function canMail() {
+  taken ??= (async () => {
+    if (!RESEND) return false;
+    const r = await fetch('https://api.resend.com/domains', {headers: {Authorization: `Bearer ${RESEND}`}, signal: AbortSignal.timeout(10000)}), why = (await r.text()).slice(0, 200);
+    // A key that can only send may not look at that list, which is as good as a yes
+    const no = (r.status === 401 || r.status === 403) && !why.includes('restricted_api_key');
+    if (no) console.error(`no emails, Resend doesn't take the key: ${r.status} ${why}`);
+    return !no;
+  })().catch(() => { taken = null; return true; });
+  return taken;
+}
 async function mail(m: Message): Promise<string> {
   const {to, key} = m.email!, away = `${API}/functions/v1/notify?stop=${key}`;
   for (let t = 0; ; t++) {
@@ -126,6 +139,7 @@ async function mail(m: Message): Promise<string> {
       body: JSON.stringify({from: `Corkboard <${US}>`, to: [to], ...letter(m), ...(m.kind === 'confirm' ? {} : {headers: {'List-Unsubscribe': `<${away}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}})})});
     if (r.ok) { await r.body?.cancel(); return 'sent'; }
     const why = (await r.text()).slice(0, 200);
+    if (r.status === 401 || r.status === 403) taken = null;   // look at the key again next time
     if (t || (r.status !== 429 && r.status < 500)) return `refused ${r.status} ${why}`;
     await wait(2000);
   }
@@ -134,7 +148,7 @@ async function mail(m: Message): Promise<string> {
 // ---------- everything that's due ----------
 async function send() {
   await ours();
-  const due = await ask('take_messages', {p_mail: !!RESEND}) as Message[], gone: number[] = [], count: Record<string, number> = {};
+  const due = await ask('take_messages', {p_mail: await canMail()}) as Message[], gone: number[] = [], count: Record<string, number> = {};
   const note = (how: string, id: number) => (r: string) => { if (r !== 'sent' && r !== 'gone') console.error(`message ${id}, ${how}: ${r}`); count[r] = (count[r] ?? 0) + 1; return r; };
   await Promise.all(due.flatMap(m => [
     ...m.devices.map(d => push(m, d).catch(e => String(e.message)).then(note('device', m.id)).then(r => { if (r === 'gone') gone.push(d.id); })),
