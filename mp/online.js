@@ -3,7 +3,7 @@
    others have it straight away. A page that missed something, or can't use the channel, asks the database again. */
 (() => {
 'use strict';
-const mp = window.mp, cloud = window.Corkboard.cloud, {Match, SEATS, TAB, tab, note, copy} = mp;
+const mp = window.mp, cloud = window.Corkboard.cloud, {Match, LATELY, SEATS, TAB, tab, note, copy} = mp;
 const HOME = location.hostname === 'corkboard.games' ? 'https://corkboard.games/multiplayer' : location.origin + location.pathname;
 window.MP_HOME = HOME;
 mp.words = {
@@ -44,7 +44,7 @@ class Online extends Match {
   constructor(code) {
     super(code, false);
     this.v = 0; this.base = {head: {}, seats: {}, claims: {}}; this.yours = [];
-    this.queue = []; this.flying = []; this.tries = 0; this.trouble = null; this.linked = false; this.told = {}; this.asked = this.moved = Date.now();
+    this.queue = []; this.flying = []; this.tries = 0; this.trouble = null; this.linked = false; this.told = {}; this.seen = {}; this.due = {}; this.asked = this.moved = Date.now();
   }
   // ---------- what the database knows ----------
   // Take in everything that changed between n.since and n.v. False if this page missed something before that.
@@ -54,11 +54,23 @@ class Online extends Match {
     if (n.since > this.v) return false;
     const b = this.base;
     if (n.head) b.head = n.head;
-    SEATS.forEach(s => { if (!n.seats || !(s in n.seats)) return; if (n.seats[s]) b.seats[s] = n.seats[s]; else delete b.seats[s]; });
+    SEATS.forEach(s => {
+      if (!n.seats || !(s in n.seats)) return;
+      const now = n.seats[s], was = b.seats[s] || {};
+      // Nobody else writes in a player's seat, so if it changed, they're here. Once the channel has shown them, it knows better, unless they say they've lost it.
+      if (now && this.v && s !== this.me && !now.bot && (!this.seen[s] || now.on !== was.on)) this.sign(s);
+      if (now) b.seats[s] = now; else { delete b.seats[s]; this.seen[s] = false; }
+    });
     Object.assign(b.claims, n.claims || {});
     this.v = n.v;
     this.moved = Date.now();
     return true;
+  }
+  // The channel takes a moment to say that somebody has sat down, and on some networks it never does. What they do says it too, for a while.
+  sign(s) {
+    this.signs[s] = Date.now();
+    clearTimeout(this.due[s]);
+    this.due[s] = setTimeout(() => { if (this.gone || this.here(s)) return; [...this.ears].forEach(f => f(s, {})); this.tell(); }, LATELY + 50);
   }
   // What this page shows: that, with our own changes that are still on their way laid on top
   lay() {
@@ -156,10 +168,16 @@ class Online extends Match {
       if (this.linked) { if (this.me) ch.track({seat: this.me}).catch(() => {}); this.look().catch(() => {}).then(() => this.shout('news', {v: this.v, since: this.v})); }   // whatever was saved before the channel was there, such as taking a seat, the others hear about now
       else if (was) { this.met = false; this.tell(); }
     });
-    // The channel can lose a message, so ask now and then, and more often when there is no channel. Less when nothing happens.
-    const every = () => (this.linked ? 8000 : 2500) * (Date.now() - this.moved > 600000 ? 4 : 1);
+    // The channel can lose a message, so ask now and then, and more often when one of us isn't on it. Less when nothing happens.
+    const apart = () => !this.linked || SEATS.some(s => s !== this.me && !this.near(s) && this.here(s));
+    const every = () => (apart() ? 2500 : 8000) * (Date.now() - this.moved > 600000 ? 4 : 1);
+    let up = Date.now(), said = 0;
     const tick = setInterval(() => {
-      if (document.visibilityState === 'hidden' || this.busy || this.looking || Date.now() - this.asked < every()) return;
+      if (this.linked) up = Date.now();
+      if (document.visibilityState === 'hidden' || this.busy || this.looking) return;
+      // Without the channel the others can't see that this page is open, so it leaves a note in its own seat now and then
+      if (this.me && Date.now() - up > 5000 && Date.now() - said > 9000) { said = Date.now(); this.put({on: said}); return; }
+      if (Date.now() - this.asked < every()) return;
       this.look().then(() => { if (this.trouble && !this.queue.length) { this.trouble = null; this.tell(); } }, () => {});
     }, 500);
     const back = () => { if (document.visibilityState !== 'hidden') this.look().catch(() => {}); };
@@ -182,12 +200,14 @@ class Online extends Match {
     let news = !this.met;
     this.met = true;
     SEATS.forEach(s => {
+      if (on.has(s)) this.seen[s] = true;
       if (s === this.me || !!(this.live[s] && this.live[s].here) === on.has(s)) return;
       news = true;
-      if (on.has(s)) this.tapped(s, {...this.live[s], here: true}); else { delete this.live[s]; [...this.ears].forEach(f => f(s, {})); }
+      if (on.has(s)) this.tapped(s, {...this.live[s], here: true}); else { delete this.live[s]; this.signs[s] = 0; [...this.ears].forEach(f => f(s, {})); }
     });
     if (news) this.tell();
   }
+  near(seat) { return this.linked && !!(this.live[seat] && this.live[seat].here); }
   get sighted() { return this.linked && !!this.met; }   // can this page see who else is here?
   // What somebody is tapping changes quickly, so it goes out at most ten times a second.
   sayAs(seat, patch) {

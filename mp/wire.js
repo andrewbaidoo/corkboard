@@ -32,9 +32,11 @@ mp.newCode = () => FIRST[rnd(FIRST.length)] + '-' + SECOND[rnd(SECOND.length)];
 mp.isCode = c => { const [a, b, x] = String(c).split('-'); return !x && FIRST.includes(a) && SECOND.includes(b); };
 mp.sayCode = c => String(c).replace('-', ' ');
 
+const LATELY = 25000;   // how long something a player did counts as them being here, when the live channel hasn't said so
+
 class Match {
   constructor(code, local) {
-    this.code = code; this.local = local; this.head = {}; this.seats = {}; this.live = {}; this.me = null; this.fns = new Set(); this.ears = new Set(); this.off = []; this.gone = false; this.claims = {}; this.tried = {};
+    this.code = code; this.local = local; this.head = {}; this.seats = {}; this.live = {}; this.me = null; this.fns = new Set(); this.ears = new Set(); this.off = []; this.gone = false; this.claims = {}; this.tried = {}; this.signs = {};
   }
   on(fn) { this.fns.add(fn); return () => this.fns.delete(fn); }
   hear(fn) { this.ears.add(fn); return () => this.ears.delete(fn); }
@@ -60,7 +62,8 @@ class Match {
   }
   say(patch) { this.sayAs(this.me, patch); }
   sayAs(seat, patch) { this.live[seat] = {...(this.live[seat] || {}), ...patch}; [...this.ears].forEach(f => f(seat, this.live[seat])); }
-  here(seat) { return this.local || !this.sighted || !!(this.live[seat] && this.live[seat].here); }
+  here(seat) { return this.local || !this.sighted || !!(this.live[seat] && this.live[seat].here) || Date.now() - (this.signs[seat] || 0) < LATELY; }
+  near(seat) { return false; }   // on the live channel together, so what they do shows up straight away
   get sighted() { return true; }
   close() { this.gone = true; this.off.forEach(f => { try { f(); } catch (e) {} }); this.off = []; this.fns.clear(); this.ears.clear(); }
 }
@@ -91,5 +94,5 @@ mp.name = n => { if (n !== undefined) keep.set('mp-name', n); return keep.get('m
 mp.games = () => keep.get('mp-games') || [];
 const note = (code, game, seat) => keep.set('mp-games', [{code, game, seat, at: Date.now()}, ...mp.games().filter(g => g.code !== code)].slice(0, 12));
 mp.forget = code => keep.set('mp-games', mp.games().filter(g => g.code !== code));
-Object.assign(mp, {Match, SEATS: 'abcdefgh'.split(''), TAB, me, tab, note, later});
+Object.assign(mp, {Match, LATELY, SEATS: 'abcdefgh'.split(''), TAB, me, tab, note, later});
 })();

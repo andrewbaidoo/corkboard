@@ -149,15 +149,17 @@ function mount(root, m, ctx) {
   }
 
   // ---------- building a board ----------
+  // The other player may get here while you're at it, and from then on it's for them by name
+  function forThem(say) { const x = el('span', null, say()); part = () => { if (x.textContent !== say()) x.textContent = say(); }; return x; }
   function build() {
     const was = mine();
     stop.push(mp.maker.pick(body, {kit: kit(me), picks: was.picks, save: picks => { if (view === 'build') save({picks, plan: picks.flat().length}); }, next: picks => { save({picks, plan: 16}); go('bait'); },
-      lede: [`Pick four words from each group for ${name()} to sort out. Words with a second meaning make the best decoys.`,
+      lede: [forThem(() => `Pick four words from each group for ${name()} to sort out. Words with a second meaning make the best decoys.`),
         theirs().set && !was.st ? [' ', el('button', {class: 'mp-link', type: 'button', onclick: () => go('table')}, `Play ${name()}’s first`)] : null]}));
   }
   function bait() {
     const r = mine();
-    mp.maker.bait(body, {kit: kit(me), picks: r.picks, order: r.order, bait: r.bait, lede: `This is what ${name()} will see. Which word will fool them?`, tell: 'If your bait turns up in one of their wrong guesses, you get an extra point.',
+    mp.maker.bait(body, {kit: kit(me), picks: r.picks, order: r.order, bait: r.bait, lede: forThem(() => `This is what ${name()} will see. Which word will fool them?`), tell: 'If your bait turns up in one of their wrong guesses, you get an extra point.',
       done: (order, pick) => { save({order, bait: pick, set: Date.now()}); go('table'); }, back: () => go('build')});
   }
   // ---------- playing their board ----------

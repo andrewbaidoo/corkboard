@@ -50,7 +50,7 @@ function mount(root, m, ctx) {
   }
   function lobby() {
     body.append(el('p', {class: 'mp-lede'}, 'Four to eight players, on a call or in the same room. It’s best if you can talk.'));
-    const l = mp.lobby(body, m, ctx, {min: 4, max: 8, bots: NAMES, start: begin});
+    const l = mp.lobby(body, m, ctx, {min: 4, max: 8, bots: NAMES, late: 'If you start now, they’re in from the next round.', start: begin});
     part = l.draw;
   }
 

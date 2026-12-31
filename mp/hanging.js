@@ -167,7 +167,7 @@ function mount(root, m, ctx) {
       cord.classList.toggle('mp-low', ms < 5000);
       late = ms > 0 ? 0 : late || Date.now();
       if (late && h.turn === me) snap(me);
-      else if (late && !solo && Date.now() - late > 4000) snap(h.turn);
+      else if (late && !solo && Date.now() - late > (m.near(them) ? 4000 : 9000)) snap(h.turn);   // a word from somebody who isn't on the live channel takes longer to get here
     }, 100);
     stop.push(() => { clearInterval(tick); m.say({typed: 0}); });
     { const h = H(); thr = `${h.n}-${h.t}`; len = h.words.length; if (h.turn === me && h.end && Date.now() > h.end && !h.snap) back = {end: h.end, at: solo ? 0 : Date.now()}; }

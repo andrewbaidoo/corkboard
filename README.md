@@ -66,6 +66,8 @@ which let a player write only in their own seat and settle who was first when tw
 Every change gives the match a new version number, and `play_match` answers with whatever changed since the version a
 page last saw. The page passes that on over a Supabase Realtime channel named after the match, so the others have it
 within a moment. If a message gets lost, or the channel can't be reached at all, pages ask the database instead.
+The channel also says who has the page open. A page that can't use it writes the time in its own seat every nine seconds,
+and a seat that changed in the last 25 seconds counts as somebody being here.
 
 Two players can press the same button at the same moment. Anything only one of them should do, such as dealing the next
 board, goes through `once()` in `mp/wire.js`, which lets the first one do it.

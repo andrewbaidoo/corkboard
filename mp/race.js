@@ -32,7 +32,7 @@ function mount(root, m, ctx) {
   }
   function lobby() {
     body.append(el('p', {class: 'mp-lede'}, 'Two to eight players, all at the same time.'));
-    part = mp.lobby(body, m, ctx, {min: 2, max: 8, bots: NAMES, start: begin}).draw;
+    part = mp.lobby(body, m, ctx, {min: 2, max: 8, bots: NAMES, late: 'You can start, and they can join in when they’re back.', start: begin}).draw;
   }
 
   function play() {

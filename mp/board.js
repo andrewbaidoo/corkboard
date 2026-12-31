@@ -58,6 +58,7 @@ mp.face = (seat, name, big) => { const x = mark(seat, name); return el('i', {cla
    o.min, o.max   how many can play
    o.bots         names for computer players, if the game can use them
    o.auto         starts by itself as soon as enough people are here, all of them on the page
+   o.late         what to say about somebody who isn't here when there are enough to start without them
    o.start(seats) called on the device of whoever presses Start */
 mp.lobby = (host, m, ctx, o) => {
   const list = el('ul', {class: 'mp-people'}), row = el('div', {class: 'mp-row'}), note = el('p', {class: 'mp-small', role: 'status', 'aria-live': 'polite'});
@@ -66,6 +67,7 @@ mp.lobby = (host, m, ctx, o) => {
   let was = '', off = false;
   function draw() {
     const seats = Object.keys(m.seats).sort(), people = seats.filter(s => !m.seats[s].bot), lead = people.filter(s => s === m.me || m.here(s))[0] === m.me, n = seats.length;
+    const away = () => people.filter(s => s !== m.me && !m.here(s)), ready = () => seats.filter(s => !away().includes(s)), gone = () => `${mp.list(away().map(s => m.seats[s].name))} ${away().length > 1 ? 'aren’t' : 'isn’t'} on the page right now`;
     const id = JSON.stringify([seats.map(s => [s, m.seats[s].name, m.here(s)]), lead]);
     if (id === was) return;
     was = id;
@@ -74,16 +76,17 @@ mp.lobby = (host, m, ctx, o) => {
     const boss = people.filter(s => s === m.me || m.here(s))[0];
     if (o.auto) {
       // Whoever sent the link is often still in the app they sent it with when the other one gets here, so it waits for both
-      const away = () => people.filter(s => s !== m.me && !m.here(s));
-      note.textContent = n < o.min ? 'It starts as soon as they’re in.' : away().length ? `${mp.list(away().map(s => m.seats[s].name))} ${away().length > 1 ? 'aren’t' : 'isn’t'} on the page right now. It starts as soon as they’re back.` : '';
+      note.textContent = n < o.min ? 'It starts as soon as they’re in.' : away().length ? `${gone()}. It starts as soon as they’re back.` : '';
       note.hidden = !note.textContent;
       if (lead && n >= o.min && !away().length && !off) { off = true; const go = () => { if (!list.isConnected || m.gone) return; if (!away().length) o.start(seats); setTimeout(go, 5000); }; setTimeout(go, 600); }
       return;
     }
-    note.textContent = n < o.min ? `You need at least ${o.min}${o.bots ? '. Computer players can fill in' : ''}.` : lead ? '' : `${m.seats[boss] ? m.seats[boss].name : 'The host'} can start it.`;
+    const few = ready().length < o.min;   // it takes that many who are here
+    note.textContent = n < o.min ? `You need at least ${o.min}${o.bots ? '. Computer players can fill in' : ''}.` : !lead ? `${m.seats[boss] ? m.seats[boss].name : 'The host'} can start it.`
+      : !away().length ? '' : few ? `${gone()}, and you need at least ${o.min}.` : `${gone()}. ${o.late}`;
     note.hidden = !note.textContent;
     const free = 'abcdefgh'.slice(0, o.max).split('').find(s => !m.seats[s]), names = (o.bots || []).filter(x => !seats.some(s => m.seats[s].name === x));
-    row.replaceChildren(...(lead ? [el('button', {class: 'btn go', type: 'button', disabled: n < o.min, onclick: () => { cue('stamp'); o.start(seats.filter(s => m.seats[s].bot || s === m.me || m.here(s))); }}, 'Start'),
+    row.replaceChildren(...(lead ? [el('button', {class: 'btn go', type: 'button', disabled: few, onclick: () => { if (ready().length < o.min) { draw(); return; } cue('stamp'); o.start(ready()); }}, 'Start'),
       o.bots && free && names.length ? el('button', {class: 'btn', type: 'button', onclick: () => m.putAs(free, {who: 'bot', bot: true, name: names[mp.rnd(names.length)], at: Date.now()})}, 'Add a computer player') : null] : []).filter(Boolean));
   }
   draw();

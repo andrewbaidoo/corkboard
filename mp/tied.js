@@ -87,7 +87,7 @@ function mount(root, m, ctx) {
       if (!solo) mp.fit([...theirs.querySelectorAll('.mp-open')]);
       [...pins.children].forEach((p, i) => { if (!p.dataset.falling) p.classList.toggle('rh-gone', i >= LIVES - missed(h)); });
       left.textContent = mp.many(LIVES - missed(h), 'mistake') + ' left';
-      line.textContent = a.length === 2 && b.length === 2 ? 'Four words. Do they go together?' : solo ? 'Pick two of your words and two of the clues.' : a.length === 2 ? `Two from you. Waiting for ${name()}.` : b.length ? `${name()} has picked ${b.length === 1 ? 'one' : 'two'}. Pick two of yours to go with ${b.length === 1 ? 'it' : 'them'}.` : 'Pick two words that belong together.';
+      line.textContent = a.length === 2 && b.length === 2 ? 'Four words. Do they go together?' : solo ? 'Pick two of your words and two of the clues.' : a.length === 2 ? `Two from you. Waiting for ${name()}.` : b.length ? `${name()} has picked ${b.length === 1 ? 'one' : 'two'}. Pick two of yours to go with ${b.length === 1 ? 'it' : 'them'}.` : h.log.length || a.length ? 'Pick two words that belong together.' : `Tell ${name()} about your words. Every group is two of yours and two of theirs.`;
       submit.disabled = a.length !== 2 || b.length !== 2 || moving;
     }
     const band = (k, i, fresh) => el('div', {class: `rh-band rh-l${k + 1}${fresh ? ' rh-fresh' : ''}`}, el('b', null, t.groups[k].name), el('span', null, t.groups[k].words.join(', ')));

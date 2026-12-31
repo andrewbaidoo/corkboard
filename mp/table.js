@@ -60,9 +60,8 @@ function lostPage(md, code) {
 
 function home() {
   const mine = el('div');
-  main.append(el('h1', {class: 'mp-h1'}, 'Multiplayer'), el('p', {class: 'mp-say'}, mp.words.intro), mine,
-    el('nav', {class: 'mp-list', 'aria-label': 'Games'}, mp.modes.map(x => el('a', {class: 'mp-block', href: '#' + x.id, 'data-game': x.game}, el('span', null, x.say), el('b', null, x.name), el('small', null, x.players)))),
-    codeBox());
+  main.append(el('h1', {class: 'mp-h1'}, 'Multiplayer'), el('p', {class: 'mp-say'}, mp.words.intro), mine, codeBox(),
+    el('nav', {class: 'mp-list', 'aria-label': 'Games'}, mp.modes.map(x => el('a', {class: 'mp-block', href: '#' + x.id, 'data-game': x.game}, el('span', null, x.say), el('b', null, x.name), el('small', null, x.players)))));
   yours(mine);
 }
 function codeBox() {
@@ -93,9 +92,8 @@ function front(md, problem, o = {}) {
     n.box,
     el('div', {class: 'mp-row'}, go, md.bots ? btn(mp.hasSolo(md.id) ? md.carry || solo.replace('Try it', 'Carry on') : solo, () => { n.get(''); location.hash = md.id + '-solo'; }) : null,
       md.bots && mp.hasSolo(md.id) ? btn('Start over', () => { n.get(''); mp.endSolo(md.id); location.hash = md.id + '-solo'; }) : null),
-    said, mine,
-    el('section', {class: 'mp-how'}, el('h2', null, 'How it works'), md.how.map(x => el('p', null, x))),
-    codeBox()));
+    said, codeBox(), mine,
+    el('section', {class: 'mp-how'}, el('h2', null, 'How it works'), md.how.map(x => el('p', null, x)))));
   yours(mine, md);
 }
 
@@ -212,7 +210,7 @@ function shouting(m) {
     setTimeout(() => x.remove(), 3200);
   }
   const ear = m.hear((seat, live) => { const x = live.shout; if (seat === m.me || !Array.isArray(x) || last[seat] === x[1]) return; last[seat] = x[1]; bubble(seat, x[0]); });
-  const look = () => { b.hidden = !m.others().some(o => !o.bot && m.here(o.id)); if (b.hidden) fold(true); }, offs = [m.on(look), ear, m.hear(look)];
+  const look = () => { b.hidden = !m.others().some(o => !o.bot && m.near(o.id)); if (b.hidden) fold(true); }, offs = [m.on(look), ear, m.hear(look)];
   const away = e => { if (!box.hidden && !box.contains(e.target) && e.target !== b) fold(true); }, esc = e => { if (e.key === 'Escape') fold(true); };
   document.addEventListener('pointerdown', away);
   document.addEventListener('keydown', esc);

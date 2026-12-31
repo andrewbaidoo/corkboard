@@ -52,7 +52,7 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 .mp-score b{font:400 clamp(34px,6vw,54px)/1 var(--big)}
 .mp-score i{font:400 30px/1 var(--big)}
 .mp-score span{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mp-lede{min-height:2.7em;font-size:18px}
+.mp-lede{min-height:2lh;font-size:18px}
 .mp-lede .mp-link{min-height:0}
 .mp-play>.mp-lede.mp-end{min-height:0;margin:0 0 12px;font:400 clamp(44px,11vw,76px)/.94 var(--big);text-wrap:balance}
 /* A board, a line about it and what comes after. On a computer the words stand beside the board, big. */
