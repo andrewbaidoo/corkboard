@@ -260,8 +260,10 @@ pages.account = {
         </dialog>`;
     function draw() {
       if (!alive) return;
-      const s = c.state, f = flash ? `<p class="pg-flash${flash.bad ? ' bad' : ''}" role="status">${esc(flash.text)}</p>` : '';
-      if (!s.ready) { body.innerHTML = '<p>Loading…</p>'; return; }
+      const s = c.state;
+      if (s.ready && flash && flash.stuck) flash = null;
+      const f = flash ? `<p class="pg-flash${flash.bad ? ' bad' : ''}" role="status">${esc(flash.text)}</p>` : '';
+      if (!s.ready) { body.innerHTML = f ? `${f}<p><button class="btn go" type="button" data-act="retry">Try again</button></p>` : '<p>Loading…</p>'; return; }
       if (sent) {
         const code = label => `<form class="pg-form" data-form="code">
             <label for="acCode">${label}</label>
@@ -387,6 +389,7 @@ pages.account = {
       const dlg = body.querySelector('[data-ref="confirm"]');
       switch (a.dataset.act) {
         case 'again': sent = null; draw(); break;
+        case 'retry': flash = null; start(); break;
         case 'google': await lock(a, async () => { try { await c.google('account'); } catch (x) { flash = {bad: true, text: x.message}; draw(); } }); break;
         case 'out': await lock(a, async () => { await c.signOut(); flash = {text: `Signed out. Your progress ${here()} is still here.`}; draw(); }); break;
         case 'data':
@@ -419,8 +422,8 @@ pages.account = {
     root.addEventListener('submit', onSubmit);
     root.addEventListener('click', onClick);
     const off = c.on(() => { if (!busy) draw(); });
-    draw();
-    c.load().then(() => { takeCallback(); if (c.state.user && !c.state.user.guest && !c.state.name) return c.profile(); }).catch(x => { flash = {bad: true, text: x.message}; }).then(draw);
+    const start = () => { draw(); c.load().then(() => { takeCallback(); if (c.state.user && !c.state.user.guest && !c.state.name) return c.profile(); }).catch(x => { flash = {bad: true, text: x.message, stuck: !c.state.ready}; }).then(draw); };
+    start();
     return {destroy() {
       alive = false;
       off();

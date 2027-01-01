@@ -64,6 +64,7 @@ function mount(root, m, ctx) {
     const now = el('div', {class: 'mp-word'}, el('span')), field = el('input', {type: 'text', maxlength: 22, autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': 'The next word'}), over = el('div', {class: 'mp-over'});
     const cord = el('div', {class: 'mp-cord', 'aria-hidden': 'true'}, el('i'), el('i')), said = el('p', {class: 'mp-callout', role: 'status', 'aria-live': 'polite'}), addB = el('button', {class: 'btn go', type: 'submit'}, 'Add it'), row = el('div', {class: 'mp-row'}, addB), past = el('ol', {class: 'mp-chain'});
     const form = el('form', {class: 'mp-link2', onsubmit: e => { e.preventDefault(); send(); }}, el('div', {class: 'mp-pair'}, now, el('div', {class: 'mp-next'}, field, over)), cord, row, said);
+    addB.addEventListener('mousedown', e => e.preventDefault());   // you go on typing after it
     st.spot.append(form);
     st.after.append(el('h2', {class: 'mp-sub'}, 'The thread so far'), past);
     let clock = mp.clock(), len = -1, thr = '', moving = false, freeze = 0;

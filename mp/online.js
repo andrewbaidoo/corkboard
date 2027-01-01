@@ -24,7 +24,7 @@ async function ready() { await cloud.guest(); client = cloud.client(); }
 const keenly = async fn => { for (let t = 0; ; t++) { try { return await fn(); } catch (e) { if (e.no || e.message === 'missing' || t > 3 || navigator.onLine === false) throw e; await wait(300 * 2 ** t); } } };
 // The player's token, kept until a minute before it runs out
 async function token() {
-  if (!(pass.until > Date.now())) { const {data} = await client.auth.getSession(), s = data.session; pass = s ? {key: s.access_token, until: s.expires_at * 1000 - 60000} : {}; }
+  if (!(pass.until > Date.now())) { const s = await cloud.whoever().catch(() => { throw new Error('offline'); }); pass = s ? {key: s.access_token, until: s.expires_at * 1000 - 60000} : {}; }
   return pass.key || cloud.CONFIG.key;
 }
 

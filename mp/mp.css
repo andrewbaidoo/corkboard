@@ -208,7 +208,9 @@ main p{margin:0 0 12px;max-width:62ch;text-wrap:pretty}
 .mp-over .mp-wait2{font:600 clamp(16px,4.4vw,20px)/1.2 var(--text);letter-spacing:0}
 .mp-typing{letter-spacing:.04em}
 .mp-join .mp-word{grid-column:1/-1;background:var(--solid);color:var(--solid-fg)}
-.mp-join .mp-next{display:none}
+/* Out of the way but still there: without its box the keyboard on a phone would close after every word */
+.mp-pair{position:relative}
+.mp-join .mp-next{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0}
 .mp-nudge2{animation:shake .38s ease}
 .mp-cord{position:relative;height:30px;margin:4px 0 10px;--left:1}
 .mp-cord i{position:absolute;left:0;top:13px;width:calc(var(--left)*100%);height:5px;border-radius:3px;background:var(--fg);transition:width .12s linear}
