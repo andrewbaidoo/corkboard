@@ -43,9 +43,10 @@
 <footer class="foot">
   <div class="foot-in">
     <nav aria-label="Footer"><a href="./#daily">Daily</a><a href="./#leaderboard">Leaderboard</a><a href="./#account">Account</a><a href="privacy.html">Privacy</a></nav>
-    <p>Questions? Write to <a href="mailto:hello@corkboard.games" style="color:inherit">hello@corkboard.games</a>. © 2026 Corkboard Games</p>
+    <p>Questions? Write to <a href="mailto:hello@corkboard.games" style="color:inherit">hello@corkboard.games</a>. © <span id="yr">2027</span> Corkboard Games</p>
   </div>
 </footer>
+<script>document.getElementById('yr').textContent = new Date().getFullYear();</script>
 <script src="site/vendor/motion.js?v=2"></script>
 <script src="site/feel.js?v=2"></script>
 <script src="site/icons.js?v=2"></script>
@@ -70,7 +71,7 @@
 <script src="mp/hood.js?v=3"></script>
 <script src="mp/ties.js?v=2"></script>
 <script src="mp/tied.js?v=3"></script>
-<script src="mp/hanging.js?v=5"></script>
+<script src="mp/hanging.js?v=6"></script>
 <script src="mp/stitches.js?v=2"></script>
 <script src="mp/race.js?v=3"></script>
 <script src="mp/desk.js?v=2"></script>

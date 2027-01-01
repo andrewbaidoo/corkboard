@@ -84,9 +84,10 @@ article a{color:inherit;font-weight:600;text-underline-offset:4px;text-decoratio
 <footer class="foot">
   <div class="foot-in">
     <nav aria-label="Footer"><a href="./#daily">Daily</a><a href="./#leaderboard">Leaderboard</a><a href="./#account">Account</a></nav>
-    <p>Questions? Write to <a href="mailto:hello@corkboard.games" style="color:inherit">hello@corkboard.games</a>. © 2026 Corkboard Games</p>
+    <p>Questions? Write to <a href="mailto:hello@corkboard.games" style="color:inherit">hello@corkboard.games</a>. © <span id="yr">2027</span> Corkboard Games</p>
   </div>
 </footer>
+<script>document.getElementById('yr').textContent = new Date().getFullYear();</script>
 <script src="site/press.js?v=3"></script>
 </body>
 </html>
